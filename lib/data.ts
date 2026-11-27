@@ -679,7 +679,8 @@ export const combos: Combo[] = COMBOS;
  * Request traces
  * ------------------------------------------------------------------------ */
 
-export const TRACES: Trace[] = [
+/** Ten hand-authored traces, including `req_94a2f0c`, which `traceWaterfall` describes. */
+const SAMPLE_TRACES: Trace[] = [
   {
     id: "req_8f2a9c",
     time: "14:22:07",
@@ -806,6 +807,106 @@ export const TRACES: Trace[] = [
   },
 ];
 
+/*
+ * Deterministic filler so the trace table, the status filters and the CSV export carry real
+ * volume. A fixed seed keeps every render identical, server and client.
+ */
+const TRACE_POPS = ["SGP-01", "IAD-02", "LON-01", "FRA-01", "TYO-01", "SFO-01"];
+const TRACE_ROUTES = [
+  "combo/coding-pro",
+  "combo/budget-swarm",
+  "combo/reasoning-max",
+  "direct",
+  "direct",
+];
+const FAILOVER_NOTES = [
+  "Primary returned 429 after 8.2ms",
+  "Primary returned 502 after 41ms",
+  "Hedged request fired at 900ms",
+  "Node dropped the stream at 1.4s",
+];
+const BLOCKED_NOTES = [
+  "PII guardrail matched an account number",
+  "Prompt guardrail matched a credential pattern",
+  "Budget cap reached for this key",
+];
+
+function seeded(seed: number): () => number {
+  let state = seed >>> 0;
+  return () => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(state ^ (state >>> 15), 1 | state);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function buildTraceHistory(count: number): Trace[] {
+  const random = seeded(0x9e3779b9);
+  const int = (min: number, max: number) => min + Math.floor(random() * (max - min + 1));
+  const pick = <T,>(items: readonly T[]): T => items[int(0, items.length - 1)]!;
+  const ids = new Set(SAMPLE_TRACES.map((trace) => trace.id));
+  const rows: Trace[] = [];
+  // Continues the sample rows, which end at 14:18:58, walking backwards in time.
+  let seconds = 14 * 3600 + 18 * 60 + 40;
+
+  for (let index = 0; index < count; index += 1) {
+    seconds -= int(25, 95);
+    const model = pick(MODELS);
+    const roll = random();
+    const status: TraceStatus =
+      roll < 0.7 ? "200 OK" : roll < 0.83 ? "CACHE HIT" : roll < 0.95 ? "FAILOVER" : "BLOCKED";
+
+    let id = `req_${int(0x1000000, 0xfffffff).toString(16)}`;
+    while (ids.has(id)) id = `req_${int(0x1000000, 0xfffffff).toString(16)}`;
+    ids.add(id);
+
+    const tokensIn = int(200, 9000);
+    const tokensOut = status === "BLOCKED" ? 0 : int(120, 4000);
+    const cachedIn = status === "CACHE HIT" ? Math.round(tokensIn * 0.9) : 0;
+    // Cached input bills at 10 percent, matching the 90 percent cache discount the UI claims.
+    const billedIn = tokensIn - cachedIn + cachedIn * 0.1;
+    const cost =
+      status === "BLOCKED"
+        ? 0
+        : Math.round(
+            ((billedIn / 1_000_000) * model.poolIn + (tokensOut / 1_000_000) * model.poolOut) *
+              1_000_000,
+          ) / 1_000_000;
+
+    const note =
+      status === "CACHE HIT"
+        ? `${String(cachedIn).replace(/\B(?=(\d{3})+(?!\d))/g, ",")} cached input tokens at 90 percent off`
+        : status === "FAILOVER"
+          ? pick(FAILOVER_NOTES)
+          : status === "BLOCKED"
+            ? pick(BLOCKED_NOTES)
+            : undefined;
+
+    const hh = String(Math.floor(seconds / 3600)).padStart(2, "0");
+    const mm = String(Math.floor((seconds % 3600) / 60)).padStart(2, "0");
+    const ss = String(seconds % 60).padStart(2, "0");
+
+    rows.push({
+      id,
+      time: `${hh}:${mm}:${ss}`,
+      route: pick(TRACE_ROUTES),
+      modelId: model.id,
+      pop: pick(TRACE_POPS),
+      ttftMs: status === "BLOCKED" ? 0 : int(38, 240),
+      tokensIn,
+      tokensOut,
+      cost,
+      status,
+      ...(note ? { note } : {}),
+    });
+  }
+
+  return rows;
+}
+
+export const TRACES: Trace[] = [...SAMPLE_TRACES, ...buildTraceHistory(150)];
+
 export const traces: Trace[] = TRACES;
 
 /* ---------------------------------------------------------------------------
@@ -822,118 +923,84 @@ export const savedLifetimePct = 77;
 /** 48.72 at the Claude pool input rate of 0.66 per 1M tokens. */
 export const claudeTokensUnlocked = 73800000;
 
-export const LEDGER: LedgerRow[] = [
-  {
-    id: "led_26c7",
-    date: "2026-11-26 14:02",
-    type: "USAGE SETTLEMENT",
-    rail: "USDC",
-    reference: "set_26b14c",
-    txHash: "4kQ7d2vRt9XmB1sLp6NyHc3Wf8ZaG5uJe0TqVr2Km9Db",
-    tokens: 3432000,
-    amount: -6.04,
-    balanceAfter: 48.72,
-  },
-  {
-    id: "led_26b9",
-    date: "2026-11-26 08:44",
-    type: "USAGE SETTLEMENT",
-    rail: "USDC",
-    reference: "set_26a08e",
-    txHash: "8sL2fP4nQw7Tz3Vc9Ry1Km6Hd5Xb0Gj2Np8Ue4Ar7Ws",
-    tokens: 3807000,
-    amount: -6.7,
-    balanceAfter: 54.76,
-  },
-  {
-    id: "led_26a3",
-    date: "2026-11-26 01:12",
-    type: "USAGE SETTLEMENT",
-    rail: "USDC",
-    reference: "set_269f31",
-    txHash: "2mR9tY6bV1kQ8pL4xZ7nC3dF5hJ0sW2gA9eU4oI6rT",
-    tokens: 4682000,
-    amount: -8.24,
-    balanceAfter: 61.46,
-  },
-  {
-    id: "led_25f1",
-    date: "2026-11-25 17:38",
-    type: "USAGE SETTLEMENT",
-    rail: "USDC",
-    reference: "set_25e0c2",
-    txHash: "7dK3vB9mQ1sX5nT8pL2yR6cH4fW0jZ3gU9aE5oI1rN",
-    tokens: 6773000,
-    amount: -11.92,
-    balanceAfter: 69.7,
-  },
-  {
-    id: "led_25c4",
-    date: "2026-11-25 09:05",
-    type: "DEPOSIT",
-    rail: "USDC SOL",
-    reference: "dep_25b7a1",
-    txHash: "5xK9dP2mR7tY4bV8nQ1sL6cF3hJ0wZ9gU2aE5oI8rN",
-    tokens: 0,
-    amount: 25,
-    balanceAfter: 81.62,
-  },
-  {
-    id: "led_24e8",
-    date: "2026-11-24 22:41",
-    type: "USAGE SETTLEMENT",
-    rail: "USDC",
-    reference: "set_24d3f9",
-    txHash: "9bT4nQ8mR2vX6sK1pL5yC7dH3fW0jZ4gU8aE2oI6rN",
-    tokens: 7080000,
-    amount: -12.46,
-    balanceAfter: 56.62,
-  },
-  {
-    id: "led_24a2",
-    date: "2026-11-24 11:19",
-    type: "USAGE SETTLEMENT",
-    rail: "USDC",
-    reference: "set_249b57",
-    txHash: "3fQ7mR1nT5vX9sK2pL6yC8dH4fW0jZ5gU1aE9oI3rN",
-    tokens: 10591000,
-    amount: -18.64,
-    balanceAfter: 69.08,
-  },
-  {
-    id: "led_23d6",
-    date: "2026-11-23 19:57",
-    type: "USAGE SETTLEMENT",
-    rail: "USDC",
-    reference: "set_23c1e4",
-    txHash: "6hJ0sW3gA7eU1oI5rT9yK2mR8nQ4vX7bV1nC5dF0pL",
-    tokens: 8113000,
-    amount: -14.28,
-    balanceAfter: 87.72,
-  },
-  {
-    id: "led_22b5",
-    date: "2026-11-22 10:26",
-    type: "DEPOSIT",
-    rail: "USDC BASE",
-    reference: "dep_22a9c0",
-    txHash: "0x9c4e7a1d2b8f5c3e6a0d4b7f1c9e2a5d8b3f6c0e4a7d1b5",
-    tokens: 0,
-    amount: 100,
-    balanceAfter: 102,
-  },
-  {
-    id: "led_21a1",
-    date: "2026-11-21 09:41",
-    type: "STARTER CREDIT",
-    rail: "GRANT",
-    reference: "grant_signup",
-    txHash: "grant_7f2a9c41",
-    tokens: 0,
-    amount: 2,
-    balanceAfter: 2,
-  },
-];
+/*
+ * Sixty days of deterministic ledger history, so the wallet carries a real statement rather than
+ * ten rows. Simulated forward in time from the starter grant, then reversed for newest-first
+ * display; the final settlement is solved so the head balance equals `balanceUsd`.
+ */
+const LEDGER_RAILS = ["USDC", "USDC BASE", "USDC SOL"];
+
+function buildLedger(days: number, targetHead: number): LedgerRow[] {
+  const random = seeded(0x51ed270b);
+  const int = (min: number, max: number) => min + Math.floor(random() * (max - min + 1));
+  const pick = <T,>(items: readonly T[]): T => items[int(0, items.length - 1)]!;
+  const hash = (length: number) =>
+    Array.from({ length }, () => "0123456789abcdef"[int(0, 15)]).join("");
+
+  type Draft = { type: LedgerType; tokens: number; amount: number; day: number; hour: number; minute: number };
+  const drafts: Draft[] = [
+    { type: "STARTER CREDIT", tokens: 0, amount: 2, day: 0, hour: 9, minute: 41 },
+  ];
+
+  // Simulated forward: settle daily, top up whenever the balance would fall under five dollars.
+  let balance = 2;
+  for (let day = 1; day < days; day += 1) {
+    const hour = int(0, 23);
+    const minute = int(0, 59);
+    const cost = Math.round((2.5 + random() * 7) * 100) / 100;
+    if (balance - cost < 5) {
+      drafts.push({ type: "DEPOSIT", tokens: 0, amount: 100, day, hour: 0, minute: 0 });
+      balance += 100;
+    }
+    drafts.push({ type: "USAGE SETTLEMENT", tokens: int(1_200_000, 9_400_000), amount: -cost, day, hour, minute });
+    balance = Math.round((balance - cost) * 100) / 100;
+  }
+
+  // The newest settlement absorbs the difference so the head balance is exact.
+  const headDraft = drafts[drafts.length - 1]!;
+  if (headDraft.type === "USAGE SETTLEMENT") {
+    const before = Math.round((balance - headDraft.amount) * 100) / 100;
+    const cost = Math.round((before - targetHead) * 100) / 100;
+    if (cost > 0.5) {
+      headDraft.amount = -cost;
+    } else {
+      drafts.splice(drafts.length - 1, 0, {
+        type: "DEPOSIT",
+        tokens: 0,
+        amount: 100,
+        day: headDraft.day,
+        hour: 0,
+        minute: 0,
+      });
+      headDraft.amount = -Math.round((before + 100 - targetHead) * 100) / 100;
+    }
+  }
+
+  drafts.sort((a, b) => a.day - b.day || a.hour - b.hour || a.minute - b.minute);
+
+  let running = 0;
+  const rows: LedgerRow[] = drafts.map((draft, index) => {
+    running = Math.round((running + draft.amount) * 100) / 100;
+    const date = new Date(Date.UTC(2026, 8, 29 + draft.day, draft.hour, draft.minute));
+    const stamp = `${date.toISOString().slice(0, 10)} ${String(draft.hour).padStart(2, "0")}:${String(draft.minute).padStart(2, "0")}`;
+
+    return {
+      id: `led_${(0x2000 + index).toString(16)}`,
+      date: stamp,
+      type: draft.type,
+      rail: draft.type === "STARTER CREDIT" ? "GRANT" : pick(LEDGER_RAILS),
+      reference: draft.type === "STARTER CREDIT" ? "grant_signup" : `${draft.type === "DEPOSIT" ? "dep" : "set"}_${hash(6)}`,
+      txHash: draft.type === "STARTER CREDIT" ? "grant_7f2a9c41" : draft.type === "DEPOSIT" ? `0x${hash(48)}` : hash(48),
+      tokens: draft.tokens,
+      amount: draft.amount,
+      balanceAfter: running,
+    };
+  });
+
+  return rows.reverse();
+}
+
+export const LEDGER: LedgerRow[] = buildLedger(60, balanceUsd);
 
 export const ledger: LedgerRow[] = LEDGER;
 

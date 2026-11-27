@@ -182,6 +182,29 @@ probe four times and `OpenAI` zero times, and stayed that way across a second re
 restored `OpenAI` four times. All six server-side routes returned 200 throughout. The probe script
 was deleted.
 
+### More sample data
+
+Ten traces and ten ledger rows read as a demo, not a statement. The dataset now carries 160 request
+traces and 64 ledger rows, both generated deterministically in `lib/data.ts` so server and client
+renders stay identical:
+
+- `SAMPLE_TRACES` keeps the ten hand-authored rows verbatim, including `req_94a2f0c`, which
+  `traceWaterfall` describes; `buildTraceHistory(150)` appends a fixed-seed tail that continues
+  backwards from 14:18:58 and derives cost from each model's own pool rates. `CACHE HIT` bills 90
+  percent of input at the cache discount, `BLOCKED` costs zero. Status mix: 112 `200 OK`, 20
+  `CACHE HIT`, 17 `FAILOVER`, 11 `BLOCKED`.
+- `buildLedger(60, balanceUsd)` simulates sixty days forward from the starter grant, inserts a
+  $100 top-up whenever the balance would fall under $5, then solves the newest settlement so the
+  head equals `balanceUsd`. The hand-authored ledger rows were replaced by it; the first version of
+  the generator went to -\$57 because it deposited only three times, which is why the top-up rule is
+  a balance check rather than a calendar.
+
+Checked: head balance exactly 48.72, running balance chain consistent across all 63 rows (no
+rounding drift), balances never negative, dates strictly newest-first, 160 unique trace ids, traces
+newest-first. `npm run db:seed` loaded 160 traces and 64 ledger entries into the local cluster;
+`next build` exit 0 with 23 routes; `/logs` renders 160 rows and `/wallet` 64 with `$48.72` in the
+head.
+
 ### Local Postgres
 
 The database is now a project-scoped Postgres 17 cluster rather than a remote Neon project:
@@ -215,7 +238,8 @@ models after restart).
 
 - `CONSOLE_SPEC.md` section 1 is stale (two themes, `cg-theme`).
 - Screenshots live only in `/tmp/ship`; nothing is committed.
-- There is no automated test suite.
+- There is no automated test suite; the dataset generators (`buildTraceHistory`, `buildLedger`) are
+  guarded only by the one-off checks recorded above, not by a test.
 - The non-console routes (`/`, `/auth`, `/docs`, `/keys`, `/combos`, `/playground`, the legal pages)
   are still fixture-only; scalar aggregates and chart series stay fixtures even on the six wired
   routes, because they are not table rows.

@@ -174,9 +174,17 @@ public/
 ## Data
 
 `lib/data.ts` is the single source for every fixture number on the site — and the seed for all
-eleven Postgres tables: 10 models, 9 providers, 3 combos, 10 request traces, 10 ledger rows, 6
+eleven Postgres tables: 10 models, 9 providers, 3 combos, 160 request traces, 64 ledger rows, 6
 publisher nodes, 6 edge points of presence, 6 status regions, 5 policy rows and 4 API key rows, plus
 scalars for balance, 30-day spend, lifetime savings, catalog size, pool node count and average
+discount.
+
+Ten traces are hand-authored — one of them is the request `traceWaterfall` describes — and the rest
+come from `buildTraceHistory()`: a fixed-seed generator, so the table has volume without the output
+changing between server and client renders. The ledger is the same idea in reverse: `buildLedger()`
+simulates sixty days forward from the starter grant, topping up whenever the balance would fall
+under five dollars, then solves the newest settlement so the head equals `balanceUsd`. Costs derive
+from each model's own pool rates, and a `CACHE HIT` bills 90 percent of its input at the cache
 discount.
 Traces carry four statuses (`200 OK`, `CACHE HIT`, `FAILOVER`, `BLOCKED`); combos are ordered
 `PRIMARY` / `FALLBACK 1` / `FALLBACK 2` chains with a blended rate and a sticky cache policy.
