@@ -7,8 +7,11 @@ Operating notes for coding agents in `cortexgate-app`. Read this before touching
 
 A concept site for a pay-as-you-go multi-LLM gateway and pooled inference marketplace, built as a
 Next.js App Router app. Every metric, rate, balance, key, trace, and payout is a typed fixture in
-`lib/data.ts`. Every interaction is local React state. There is no backend, no payment rail, no
-auth provider, and no live model call; simulated behavior is labeled as simulated in context.
+`lib/data.ts`, with one exception: the model orderbook (`providers` and `models`) can optionally read
+from a Neon Postgres database through `lib/db/queries.ts`. Every other figure is still a fixture and
+every interaction is local React state. There is no auth, no payment rail, and no live model call;
+simulated behavior is labeled as simulated in context. With no `DATABASE_URL`, `/models` falls back to
+the fixtures too.
 
 Do not describe this app as a working gateway or add network calls to make it one.
 
@@ -21,8 +24,12 @@ Do not describe this app as a working gateway or add network calls to make it on
 | `npm run build` | Production build (`next build`) |
 | `npm start` | Serve the build (`next start`) |
 | `npm run typecheck` | `tsc --noEmit` |
+| `npm run db:generate` | Generate SQL migrations from `lib/db/schema.ts` into `drizzle/` |
+| `npm run db:migrate` | Apply pending migrations (needs `DATABASE_URL`) |
+| `npm run db:seed` | Load the fixtures into `providers` and `models` (needs `DATABASE_URL`) |
 
-Node 20+ required.
+Node 20+ required. The site runs on fixtures with no environment file; `DATABASE_URL` is needed only
+by `db:migrate`, `db:seed` and the orderbook read.
 
 ## 3. Stack
 
@@ -32,7 +39,11 @@ Node 20+ required.
 | react | 19.3.1 |
 | react-dom | 19.3.1 |
 | three | 0.187.0 |
+| drizzle-orm | ^0.45.4 |
+| @neondatabase/serverless | ^1.2.2 |
 | typescript (dev) | ^5.9.0 |
+| drizzle-kit (dev) | ^0.31.11 |
+| tsx (dev) | ^4.23.15 |
 | @types/node (dev) | ^24.0.0 |
 | @types/react (dev) | ^19.0.0 |
 | @types/react-dom (dev) | ^19.0.0 |
@@ -53,6 +64,9 @@ No Tailwind. No UI kit. No animation library. Styling is CSS Modules plus the gl
 | `components/ui/` | `Tabs`, `Toggle`, `CopyButton`, `Modal`, `Drawer`, `InlineNotice`, `StatusChip`, `SpendBar`, `CodeBlock`, `SearchDialog`, `ThemeSwitcher`, `icons.tsx`, `charts/` (`Sparkline`, `AreaChart`, `BarChart`) |
 | `components/<route>/` | Feature components, one folder per console/feature route: landing, auth, dashboard, models, playground, combos, keys, logs, wallet, publisher, docs, status |
 | `lib/` | `data.ts` (fixtures), `format.ts` (formatters), `seo.ts` (`SITE_NAME`, `SITE_URL`, `absoluteUrl`, `pageMetadata`), `themes.ts` (theme registry) |
+| `lib/db/` | `schema.ts` (Drizzle tables `providers` and `models`), `map.ts` (row ↔ `Model`/`Provider`), `queries.ts` (the only network call: `getOrderbook`), `seed.ts` |
+| `drizzle/` | Generated SQL migrations (`0000_sharp_shockwave.sql`) plus `meta/` |
+| `drizzle.config.ts` | drizzle-kit config; reads `DATABASE_URL` |
 | `public/` | Published static files: `AGENTS.md` (served at `/AGENTS.md`), `llms.txt` (served at `/llms.txt`), `deposit-qr.svg`. The `AGENTS.md` here is the agent brief for visitors, not this internal contract |
 
 Spec docs, and which wins:
@@ -68,15 +82,16 @@ Conflict order: `THEME_SPEC.md` > `CONSOLE_SPEC.md` > `AGENT_CONTRACT.md` > `REA
 
 ## 5. Routes
 
-`app/sitemap.ts` declares 17 public routes. The build prerenders 23 routes: those 17, the five
+`app/sitemap.ts` declares 17 public routes. The build renders 23 routes: those 17, the five
 metadata routes (`sitemap.xml`, `robots.txt`, `icon.svg`, `opengraph-image`, `twitter-image`), and
-`/_not-found`, which is deliberately outside the sitemap.
+`/_not-found`, which is deliberately outside the sitemap. `/models` is `force-dynamic`; the other 22
+are prerendered.
 
 | Route | Shell | What it is |
 |---|---|---|
 | `/` | site header/footer | Landing: 3D warp hero, live routing console, architecture bento, credits estimator, FAQ |
 | `/dashboard` | console | Overview: KPIs, throughput chart, active combos, live trace table |
-| `/models` | console | Orderbook: search, category filters, sort, list-price toggle, model inspector |
+| `/models` | console | Orderbook: search, category filters, sort, list-price toggle, model inspector. Reads the orderbook server-side (`getOrderbook`) |
 | `/playground` | console | Arena: single, side-by-side and combo modes with simulated streaming |
 | `/combos` | console (via `CombosStudio`) | Studio: fallback chain editor, blended rate, routing and caching policy |
 | `/keys` | console | API keys: generate, rotate, revoke, spend caps, rate limits |
@@ -122,6 +137,10 @@ Non-negotiable. Each one is enforced by `THEME_SPEC.md`, `CONSOLE_SPEC.md`, or `
 - **Three documented WCAG deviations** in `THEME_SPEC.md` are the only allowed palette departures:
   adjusted `--ink-muted` per theme, graphite `--accent-ink` (dark ink instead of white), and dark
   status `-bg` values pre-composited over their surface. Do not "fix" them and do not add others.
+- **Money is integer micro-USD; one data-access file.** Store USD-per-1M-token rates as integer
+  micro-USD columns (`pool_in_micros` and friends), never as a float; `lib/db/map.ts` converts at the
+  boundary. `lib/db/queries.ts` is the only place allowed to make a network call. Never add a fetch
+  or database call anywhere else.
 - **No scroll-reveal effects, no entrance animations, no glow.** One cinematic moment (the hero);
   theme switches transition colour only, and `prefers-reduced-motion` removes it.
 
@@ -143,7 +162,7 @@ files (`components/console`, `components/site`, `components/hero`, `components/u
 | `usd`, `compactTokens`, `ms`, `pct`, `shortHash`, `classNames` | `lib/format` | Formatters, always preferred over inline math |
 | `pageMetadata`, `absoluteUrl`, `SITE_NAME`, `SITE_URL` | `lib/seo` | Route metadata and absolute URLs |
 
-`lib/data.ts` value exports: `models`, `modelById`, `avgDiscountPct`, `providers`,
+`lib/data.ts` value exports: `models`, `modelById`, `providers`,
 `totalPoolNodes`, `combos`, `traces`, `balanceUsd`, `starterGrantUsd`, `monthlyPlanUsd`,
 `spend30dUsd`, `savedLifetimeUsd`, `savedLifetimePct`, `claudeTokensUnlocked`, `ledger`, `nodes`,
 `publisherKpi`, `pops`, `edgeBadge`, `statusHeadline`, `statusRegions`, `policyRows`,
@@ -172,7 +191,7 @@ a parallel fixture when a field exists.
 | Gate | Pass condition |
 |---|---|
 | `npm run typecheck` | Exit 0, no errors |
-| `npm run build` | Exit 0, every route reported static |
+| `npm run build` | Exit 0, every route rendered; `/models` reports `ƒ (Dynamic)`, the rest static |
 | Browser check | Load the changed route at 1440, 1024, 768, 390; check both a light and a dark theme; keyboard focus, Escape on overlays, no horizontal overflow at 390 |
 
 Do not report a change as done on the strength of reading the code.

@@ -55,7 +55,7 @@ PauseIcon, PlayIcon, RefreshIcon, WalletIcon, GaugeIcon, LockIcon, ServerIcon, C
 
 ## Data exports (`@/lib/data`)
 
-`models`, `modelById`, `avgDiscountPct`, `providers`, `totalPoolNodes`, `combos`, `traces`,
+`models`, `modelById`, `providers`, `totalPoolNodes`, `combos`, `traces`,
 `balanceUsd`, `starterGrantUsd`, `monthlyPlanUsd`, `spend30dUsd`, `savedLifetimeUsd`,
 `savedLifetimePct`, `claudeTokensUnlocked`, `ledger`, `nodes`, `publisherKpi`, `pops`,
 `edgeBadge`, `statusHeadline`, `statusRegions`, `policyRows`, `traceWaterfall`, `keyRows`,

@@ -5,7 +5,7 @@ import { useMemo, useRef, useState, type KeyboardEvent } from "react";
 import CopyButton from "@/components/ui/CopyButton";
 import Toggle from "@/components/ui/Toggle";
 import { PlayIcon, SearchIcon } from "@/components/ui/icons";
-import { modelById, models, type Model } from "@/lib/data";
+import type { Model } from "@/lib/data";
 import { classNames, ms, usd } from "@/lib/format";
 import ModelInspector from "./ModelInspector";
 import styles from "../../app/models/models.module.css";
@@ -64,7 +64,7 @@ function matchesQuery(model: Model, tokens: string[]): boolean {
   return tokens.every((token) => haystack.includes(token));
 }
 
-export default function OrderbookTable() {
+export default function OrderbookTable({ models }: { models: Model[] }) {
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<FilterId>("all");
   const [sort, setSort] = useState<SortId>("rate");
@@ -72,6 +72,10 @@ export default function OrderbookTable() {
   const [selectedId, setSelectedId] = useState(DEFAULT_MODEL_ID);
   const rowButtons = useRef<Array<HTMLButtonElement | null>>([]);
 
+  const modelById = useMemo<Record<string, Model>>(
+    () => Object.fromEntries(models.map((model) => [model.id, model])),
+    [models],
+  );
   const tokens = useMemo(() => query.toLowerCase().split(/\s+/).filter(Boolean), [query]);
   const activeFilter = FILTERS.find((entry) => entry.id === filter) ?? FILTERS[0];
 
@@ -87,7 +91,7 @@ export default function OrderbookTable() {
       return a.poolIn - b.poolIn || a.name.localeCompare(b.name);
     });
     return sorted;
-  }, [activeFilter, sort, tokens]);
+  }, [activeFilter, models, sort, tokens]);
 
   const selectedModel = modelById[selectedId] ?? models[0];
   const maxNodes = Math.max(...models.map((model) => model.nodes));

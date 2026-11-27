@@ -1,9 +1,13 @@
 import * as seo from "@/lib/seo";
 import ConsoleShell from "@/components/console/ConsoleShell";
+import InlineNotice from "@/components/ui/InlineNotice";
 import OrderbookTable from "@/components/models/OrderbookTable";
-import { avgDiscountPct, catalogModelCount, providers, totalPoolNodes } from "@/lib/data";
+import { catalogModelCount } from "@/lib/data";
+import { getOrderbook } from "@/lib/db/queries";
 import { pct } from "@/lib/format";
 import styles from "./models.module.css";
+
+export const dynamic = "force-dynamic";
 
 export const metadata = seo.pageMetadata({
   title: "Model orderbook and pooled clearing rates",
@@ -16,10 +20,18 @@ function formatInt(value: number): string {
   return String(Math.round(value)).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
 }
 
-export default function ModelsPage() {
-  const weight = providers.reduce((sum, provider) => sum + provider.poolNodes, 0);
+export default async function ModelsPage() {
+  const { models, providers } = await getOrderbook();
+  const poolNodes = providers.reduce((sum, provider) => sum + provider.poolNodes, 0);
   const healthyPct =
-    providers.reduce((sum, provider) => sum + provider.healthPct * provider.poolNodes, 0) / weight;
+    poolNodes > 0
+      ? providers.reduce((sum, provider) => sum + provider.healthPct * provider.poolNodes, 0) /
+        poolNodes
+      : 0;
+  // Derived from the rows on screen, so a seeded database reports its own average.
+  const avgDiscount = models.length
+    ? models.reduce((sum, model) => sum + model.discount, 0) / models.length
+    : 0;
 
   return (
     <ConsoleShell active="/models" variant="workspace" title="Frontier models, cleared per token">
@@ -29,7 +41,7 @@ export default function ModelsPage() {
             <p className={styles.eyebrow}>Live pooled liquidity</p>
             <h1 className={styles.pageTitle}>Frontier models, cleared per token</h1>
             <p className={styles.intro}>
-              Clearing rates pooled across {formatInt(totalPoolNodes)} verified publisher nodes.{" "}
+              Clearing rates pooled across {formatInt(poolNodes)} verified publisher nodes.{" "}
               {catalogModelCount} model IDs route through the same endpoint, billed per token with
               no plan fee.
             </p>
@@ -37,7 +49,7 @@ export default function ModelsPage() {
           <div className={styles.headMeta}>
             <span className={styles.headStat}>
               <span className={styles.headStatLabel}>Avg discount</span>
-              <span className={styles.headStatValue}>-{pct(avgDiscountPct)}</span>
+              <span className={styles.headStatValue}>-{pct(avgDiscount)}</span>
             </span>
             <span className={styles.headStat}>
               <span className={styles.headStatLabel}>Healthy nodes</span>
@@ -45,7 +57,14 @@ export default function ModelsPage() {
             </span>
           </div>
         </header>
-        <OrderbookTable />
+        {models.length === 0 ? (
+          <InlineNotice tone="warn" title="Orderbook is empty">
+            No models are loaded. Run npm run db:seed against the configured database to
+            populate the orderbook.
+          </InlineNotice>
+        ) : (
+          <OrderbookTable models={models} />
+        )}
       </div>
     </ConsoleShell>
   );

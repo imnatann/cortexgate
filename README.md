@@ -1,12 +1,13 @@
 # CortexGate
 
 Pay-as-you-go multi-LLM gateway and pooled inference marketplace, built as a Next.js 16 App Router
-site. Every metric, rate, balance, key and trace is a typed fixture in `lib/data.ts`; every
-interaction is local React state. This is a concept interface, not a billing system: no backend, no
-payment rail, no auth provider, no live model call.
+site. Every metric, rate, balance, key and trace is a typed fixture in `lib/data.ts` — except the
+model orderbook, which can optionally read from Postgres; every interaction is local React state.
+This is a concept interface, not a billing system: no payment rail, no auth provider, no live model
+call.
 
-Status: builds green. `npm run typecheck` and `npm run build` both exit 0 and the build prerenders
-23 routes. The app needs nothing on the machine besides Node.
+Status: builds green. `npm run typecheck` and `npm run build` both exit 0 and the build renders
+23 routes (22 prerendered, `/models` dynamic). The app needs nothing on the machine besides Node.
 
 ## Run
 
@@ -18,9 +19,41 @@ npm start          # serve the build
 npm run typecheck  # tsc --noEmit
 ```
 
-Node 20+ required. No environment file, database, container or external service is needed.
-`NEXT_PUBLIC_SITE_URL` optionally overrides the canonical origin used for metadata, sitemap and
-absolute links; it defaults to `https://cortexgate.ai`.
+Node 20+ required. Nothing else is needed: with no environment file the site runs entirely on the
+fixtures. An optional Neon database can back the model orderbook; see below. `NEXT_PUBLIC_SITE_URL`
+optionally overrides the canonical origin used for metadata, sitemap and absolute links; it defaults
+to `https://cortexgate.ai`.
+
+## Database (optional)
+
+The site runs with zero setup. With no `DATABASE_URL`, the orderbook renders from the `MODELS` and
+`PROVIDERS` fixtures in `lib/data.ts`. A Neon Postgres database can back that one view.
+
+What it stores: two tables, `providers` and `models` — the model orderbook only. Combos, traces, the
+ledger, keys, publisher nodes, PoPs and status rows stay typed fixtures in `lib/data.ts`. There is
+still no auth, no payment rail and no live model call either way.
+
+`DATABASE_URL` is the only variable this path needs, and it is read at request time, so the build
+needs no secret. `/models` reads the orderbook server-side (`app/models/page.tsx` is
+`force-dynamic`); the other routes stay prerendered.
+
+```bash
+npm run db:generate   # drizzle-kit generate: write SQL from lib/db/schema.ts into drizzle/
+npm run db:migrate    # drizzle-kit migrate: apply pending migrations (needs DATABASE_URL)
+npm run db:seed       # load the fixtures into the two tables (needs DATABASE_URL)
+```
+
+With `DATABASE_URL` unset, `getOrderbook()` returns the fixtures and reports `source: "fixtures"`.
+When it is set, the same function queries Postgres and maps rows back to the `Model` and `Provider`
+types; query errors are not caught, so a configured-but-broken database fails loudly. Money columns
+store integer micro-USD (`pool_in_micros` and friends); `lib/db/map.ts` converts to and from the USD
+rates the `Model` type exposes.
+
+Where `DATABASE_URL` is read from differs per command: Next and `db:seed` load `.env` then
+`.env.local` (the latter wins), while `drizzle-kit` (`db:generate`, `db:migrate`) reads `.env` only.
+Put the variable in `.env`, or export it in the shell, or `db:migrate` will miss a value that lives
+only in `.env.local`. `db:seed` runs as one `db.batch()` — a single neon-http transaction — so a
+failed seed leaves the previous orderbook intact instead of an empty one.
 
 ## Stack
 
@@ -29,6 +62,8 @@ absolute links; it defaults to `https://cortexgate.ai`.
 | `next` | 16.4.6 | App Router, static prerender, metadata routes |
 | `react`, `react-dom` | 19.3.1 | UI and local state |
 | `three` | 0.187.0 | Landing hero only, loaded by dynamic import |
+| `drizzle-orm` | 0.45.4 | Typed Postgres queries for the optional orderbook |
+| `@neondatabase/serverless` | 1.2.2 | Neon HTTP driver, used only in `lib/db/queries.ts` |
 | `typescript` | 5.9 (`strict`) | Types |
 | `@types/*` | node 24, react 19, three 0.187 | Types |
 
@@ -38,13 +73,14 @@ library, no icon package and no chart library: charts and icons are hand-built c
 
 ## Routes
 
-The build prerenders 23 routes: 17 sitemap pages, 5 metadata routes, and `/_not-found`.
+The build renders 23 routes: 17 sitemap pages (16 prerendered, `/models` dynamic), 5 metadata
+routes, and `/_not-found`.
 
 | Route | Shell | What it is |
 |---|---|---|
 | `/` | site header/footer | Landing: 3D warp hero, routing console, architecture bento, credits estimator, FAQ |
 | `/dashboard` | console | Overview: KPIs, throughput chart, active combos, live trace table |
-| `/models` | console | Orderbook: search, category filters, sort, list-price toggle, model inspector |
+| `/models` | console | Orderbook: search, category filters, sort, list-price toggle, model inspector. Reads the orderbook server-side |
 | `/playground` | console | Arena: single, side-by-side and combo modes with simulated streaming |
 | `/combos` | console | Studio: editable fallback chain, blended rate, routing and caching policy |
 | `/keys` | console | API keys: generate, rotate, revoke, spend caps, rate limits |
@@ -89,6 +125,9 @@ lib/
   format.ts              usd, compactTokens, ms, pct, shortHash, classNames
   seo.ts                 SITE_URL, SITE_NAME, absoluteUrl, pageMetadata
   themes.ts              the five-theme registry
+  db/                    schema.ts, map.ts, queries.ts, seed.ts
+drizzle/                 0000_sharp_shockwave.sql plus meta/
+drizzle.config.ts        drizzle-kit config, reads DATABASE_URL
 public/
   AGENTS.md              agent brief served at /AGENTS.md
   llms.txt               agent index served at /llms.txt
@@ -97,12 +136,12 @@ public/
 
 ## Data
 
-`lib/data.ts` is the single source for every number on the site: 10 models, 9 providers, 3 combos,
-10 request traces, 10 ledger rows, 6 publisher nodes, 6 edge points of presence, 6 status regions,
-5 policy rows and 4 API key rows, plus scalars for balance, 30-day spend, lifetime savings, catalog
-size, pool node count and average discount. Traces carry four statuses (`200 OK`, `CACHE HIT`,
-`FAILOVER`, `BLOCKED`); combos are ordered `PRIMARY` / `FALLBACK 1` / `FALLBACK 2` chains with a
-blended rate and a sticky cache policy.
+`lib/data.ts` is the single source for every number on the site — and the seed for the two Postgres
+tables: 10 models, 9 providers, 3 combos, 10 request traces, 10 ledger rows, 6 publisher nodes, 6
+edge points of presence, 6 status regions, 5 policy rows and 4 API key rows, plus scalars for
+balance, 30-day spend, lifetime savings, catalog size, pool node count and average discount. Traces
+carry four statuses (`200 OK`, `CACHE HIT`, `FAILOVER`, `BLOCKED`); combos are ordered `PRIMARY` /
+`FALLBACK 1` / `FALLBACK 2` chains with a blended rate and a sticky cache policy.
 
 Derived values are computed in the page from these fixtures, never added as parallel constants.
 `lib/format.ts` owns display formatting so units and precision stay identical across routes.
@@ -193,12 +232,13 @@ says "Daylight and Graphite" where all five themes work.
 | Gate | Pass condition | Last result |
 |---|---|---|
 | `npm run typecheck` | exit 0, no errors | 0 |
-| `npm run build` | exit 0, 23 routes prerendered static | 0, 23 routes |
+| `npm run build` | exit 0, 23 routes (22 static, `/models` dynamic) | 0, 23 routes |
 | Browser sweep | 5 themes x 17 pages x 4 viewports: no overflow, one `h1`, no leaked radius, no console errors | 340 cells, 0 findings |
 | Route smoke | every page and metadata route responds 200, unknown path 404 | pass |
 
 ## Not included
 
-No backend, no database, no payment processing, no auth provider, no analytics, no test suite and no
-container dependency. All interaction is local state. The retired knowledge-graph stack is not part
-of this project; see `PROGRESS.md` for that history.
+No payment processing, no auth provider, no analytics, no test suite and no container dependency.
+The only server-side data path is the optional orderbook read in `lib/db/queries.ts`; everything else
+is local state. The retired knowledge-graph stack is not part of this project; see `PROGRESS.md` for
+that history.

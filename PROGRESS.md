@@ -49,6 +49,44 @@ Verified on 2026-11-27:
 - Every page overflow-free down to a 390px viewport.
 - 85 screenshots written to `/tmp/ship`; not committed.
 
+### Database
+
+Neon Postgres via Drizzle ORM landed, scoped to exactly one table pair: `providers` and `models`.
+Everything else — combos, traces, ledger, keys, publisher nodes, PoPs, status, policy rows — is
+still a typed fixture in `lib/data.ts`. There is still no auth, no payment rail, no live model call.
+
+Files: `drizzle.config.ts`, `lib/db/schema.ts`, `lib/db/map.ts`, `lib/db/queries.ts`,
+`lib/db/seed.ts`, `drizzle/0000_sharp_shockwave.sql` plus `drizzle/meta/`. Dependencies:
+`drizzle-orm` 0.45.4 and `@neondatabase/serverless` 1.2.2; dev `drizzle-kit` 0.31.11 and `tsx`
+4.23.15. Scripts: `db:generate`, `db:migrate`, `db:seed` (the last runs with
+`node --env-file-if-exists=.env --env-file-if-exists=.env.local --import tsx`).
+
+Env resolution differs per command, and it matters: Next reads `.env` then `.env.local` (the latter
+wins), `db:seed` now loads both in that order, but `drizzle-kit` (`db:generate`, `db:migrate`)
+bundles dotenv and reads `.env` only. A `DATABASE_URL` that lives only in `.env.local` is therefore
+visible to the app and the seed but not to `db:migrate`; keep it in `.env` or export it in the
+shell. The seed writes in one `db.batch()` (a single neon-http transaction), so a failed seed never
+leaves the orderbook half-wiped.
+
+`models.provider` deliberately has no foreign key to `providers.id`: the fixture catalog lists
+`qwen/qwen-3-max` under provider `qwen`, which has no row in the nine-pool provider table, and the FK
+made the seed fail (proven against PGlite).
+
+Money rule: USD-per-1M-token rates are stored as integer micro-USD (`pool_in_micros`,
+`pool_out_micros`, `list_in_micros`, `list_out_micros`), never float. `lib/db/map.ts` converts at the
+boundary, so the `Model` type keeps USD rates.
+
+Demo mode: with `DATABASE_URL` unset, `getOrderbook()` returns the `MODELS`/`PROVIDERS` fixtures and
+reports `source: "fixtures"`, so the site builds and renders with zero setup. With it set, the same
+function queries Postgres and maps rows back to the same types; query errors are not caught, so a
+configured-but-broken database fails loudly. `/models` is now `export const dynamic = "force-dynamic"`
+and reads the orderbook server-side; it is `ƒ (Dynamic)` in the build while the other 22 routes stay
+prerendered.
+
+Verified on 2026-11-27: `npm run typecheck` clean; `next build` green with 23 routes and `/models` as
+`ƒ (Dynamic)`; the generated DDL and real seed inserts executed against PGlite and every fixture
+field round-tripped (`ROUNDTRIP OK`, 10 models / 9 providers, `totalPoolNodes` 14,820).
+
 ### Knowledge graph (retired)
 
 On 2026-11-27 the app architecture was ingested into the local Graphiti graph: 4 episodes, 87
@@ -79,3 +117,7 @@ delivered system. Known drift: `CONSOLE_SPEC.md` section 1 still describes two t
 - `CONSOLE_SPEC.md` section 1 is stale (two themes, `cg-theme`).
 - Screenshots live only in `/tmp/ship`; nothing is committed.
 - There is no automated test suite.
+- Only `providers` and `models` are migrated; the other eight tables (combos, traces, ledger, keys,
+  publisher nodes, PoPs, status, policy) remain fixtures.
+- No live Neon project is provisioned in this repo; with `DATABASE_URL` unset the site runs on
+  fixtures.

@@ -443,9 +443,6 @@ export const models: Model[] = MODELS;
  */
 export const catalogModelCount = 154;
 
-/** Arithmetic mean of the per-model input discounts: 77.9 percent. */
-export const avgDiscountPct = 77.9;
-
 export const modelById: Record<string, Model> = Object.fromEntries(
   MODELS.map((model) => [model.id, model]),
 );
