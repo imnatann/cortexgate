@@ -7,11 +7,11 @@ Operating notes for coding agents in `cortexgate-app`. Read this before touching
 
 A concept site for a pay-as-you-go multi-LLM gateway and pooled inference marketplace, built as a
 Next.js App Router app. Every metric, rate, balance, key, trace, and payout is a typed fixture in
-`lib/data.ts`, with one exception: the model orderbook (`providers` and `models`) can optionally read
-from a Neon Postgres database through `lib/db/queries.ts`. Every other figure is still a fixture and
-every interaction is local React state. There is no auth, no payment rail, and no live model call;
-simulated behavior is labeled as simulated in context. With no `DATABASE_URL`, `/models` falls back to
-the fixtures too.
+`lib/data.ts`. A Neon Postgres schema of eleven tables exists, but only the model orderbook
+(`providers` and `models`) is read from it today, through `lib/db/queries.ts`; every figure on every
+other route is still a fixture and every interaction is local React state. There is no auth, no
+payment rail, and no live model call; simulated behavior is labeled as simulated in context. With no
+`DATABASE_URL`, `/models` falls back to the fixtures too.
 
 Do not describe this app as a working gateway or add network calls to make it one.
 
@@ -26,7 +26,7 @@ Do not describe this app as a working gateway or add network calls to make it on
 | `npm run typecheck` | `tsc --noEmit` |
 | `npm run db:generate` | Generate SQL migrations from `lib/db/schema.ts` into `drizzle/` |
 | `npm run db:migrate` | Apply pending migrations (needs `DATABASE_URL`) |
-| `npm run db:seed` | Load the fixtures into `providers` and `models` (needs `DATABASE_URL`) |
+| `npm run db:seed` | Load the fixtures into all eleven tables (needs `DATABASE_URL`) |
 
 Node 20+ required. The site runs on fixtures with no environment file; `DATABASE_URL` is needed only
 by `db:migrate`, `db:seed` and the orderbook read.
@@ -64,8 +64,8 @@ No Tailwind. No UI kit. No animation library. Styling is CSS Modules plus the gl
 | `components/ui/` | `Tabs`, `Toggle`, `CopyButton`, `Modal`, `Drawer`, `InlineNotice`, `StatusChip`, `SpendBar`, `CodeBlock`, `SearchDialog`, `ThemeSwitcher`, `icons.tsx`, `charts/` (`Sparkline`, `AreaChart`, `BarChart`) |
 | `components/<route>/` | Feature components, one folder per console/feature route: landing, auth, dashboard, models, playground, combos, keys, logs, wallet, publisher, docs, status |
 | `lib/` | `data.ts` (fixtures), `format.ts` (formatters), `seo.ts` (`SITE_NAME`, `SITE_URL`, `absoluteUrl`, `pageMetadata`), `themes.ts` (theme registry) |
-| `lib/db/` | `schema.ts` (Drizzle tables `providers` and `models`), `map.ts` (row ↔ `Model`/`Provider`), `queries.ts` (the only network call: `getOrderbook`), `seed.ts` |
-| `drizzle/` | Generated SQL migrations (`0000_sharp_shockwave.sql`) plus `meta/` |
+| `lib/db/` | `schema.ts` (Drizzle tables: `providers`, `models`, `combos`, `combo_steps`, `traces`, `ledger_entries`, `publisher_nodes`, `pops`, `status_regions`, `policy_rows`, `api_keys`), `map.ts` (row ↔ fixture types), `queries.ts` (the only network call: `getOrderbook`), `seed.ts` |
+| `drizzle/` | Generated SQL migrations (`0000_sharp_shockwave.sql`, `0001_dazzling_landau.sql`) plus `meta/` |
 | `drizzle.config.ts` | drizzle-kit config; reads `DATABASE_URL` |
 | `public/` | Published static files: `AGENTS.md` (served at `/AGENTS.md`), `llms.txt` (served at `/llms.txt`), `deposit-qr.svg`. The `AGENTS.md` here is the agent brief for visitors, not this internal contract |
 
@@ -84,8 +84,8 @@ Conflict order: `THEME_SPEC.md` > `CONSOLE_SPEC.md` > `AGENT_CONTRACT.md` > `REA
 
 `app/sitemap.ts` declares 17 public routes. The build renders 23 routes: those 17, the five
 metadata routes (`sitemap.xml`, `robots.txt`, `icon.svg`, `opengraph-image`, `twitter-image`), and
-`/_not-found`, which is deliberately outside the sitemap. `/models` is `force-dynamic`; the other 22
-are prerendered.
+`/_not-found`, which is deliberately outside the sitemap. `/models` is `force-dynamic` and the only
+route that reads Postgres; the other 22 are prerendered and render fixtures.
 
 | Route | Shell | What it is |
 |---|---|---|
@@ -137,9 +137,11 @@ Non-negotiable. Each one is enforced by `THEME_SPEC.md`, `CONSOLE_SPEC.md`, or `
 - **Three documented WCAG deviations** in `THEME_SPEC.md` are the only allowed palette departures:
   adjusted `--ink-muted` per theme, graphite `--accent-ink` (dark ink instead of white), and dark
   status `-bg` values pre-composited over their surface. Do not "fix" them and do not add others.
-- **Money is integer micro-USD; one data-access file.** Store USD-per-1M-token rates as integer
-  micro-USD columns (`pool_in_micros` and friends), never as a float; `lib/db/map.ts` converts at the
-  boundary. `lib/db/queries.ts` is the only place allowed to make a network call. Never add a fetch
+- **Money is bigint micro-USD; one data-access file.** Store USD-per-1M-token rates and balances as
+  `bigint` micro-USD columns (`pool_in_micros` and friends), never as a float or an `integer` —
+  int4 caps at $2,147. `lib/db/map.ts` converts at the boundary. Display-only date and time strings
+  (`traces.time`, `ledger_entries.date`, `api_keys.last_used`, `api_keys.created_at`) stay `text`.
+  `lib/db/queries.ts` is the only place allowed to make a network call. Never add a fetch
   or database call anywhere else.
 - **No scroll-reveal effects, no entrance animations, no glow.** One cinematic moment (the hero);
   theme switches transition colour only, and `prefers-reduced-motion` removes it.

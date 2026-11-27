@@ -27,11 +27,18 @@ to `https://cortexgate.ai`.
 ## Database (optional)
 
 The site runs with zero setup. With no `DATABASE_URL`, the orderbook renders from the `MODELS` and
-`PROVIDERS` fixtures in `lib/data.ts`. A Neon Postgres database can back that one view.
+`PROVIDERS` fixtures in `lib/data.ts`. A Neon Postgres database can hold the whole console dataset,
+but only that one view reads it today.
 
-What it stores: two tables, `providers` and `models` — the model orderbook only. Combos, traces, the
-ledger, keys, publisher nodes, PoPs and status rows stay typed fixtures in `lib/data.ts`. There is
-still no auth, no payment rail and no live model call either way.
+What it stores: eleven tables. `providers` (nine pools) and `models` (ten catalog entries) are the
+model orderbook. `combos` and `combo_steps` are the fallback chains, one step row per position.
+`traces` holds request traces, `ledger_entries` the wallet ledger, `publisher_nodes` the capacity
+nodes, `pops` the edge points of presence, `status_regions` the per-region uptime rows,
+`policy_rows` the routing policies and `api_keys` the key list. Everything else — scalar aggregates
+(`balanceUsd`, `publisherKpi`, `statusHeadline`, `edgeBadge`, `dashboardKpi`, `keysSpendTotal` and
+friends) and the chart series — stays a typed fixture in `lib/data.ts`. Only `/models` reads from the
+database; `/dashboard`, `/logs`, `/wallet`, `/publisher` and `/status` still render fixtures. There
+is still no auth, no payment rail and no live model call either way.
 
 `DATABASE_URL` is the only variable this path needs, and it is read at request time, so the build
 needs no secret. `/models` reads the orderbook server-side (`app/models/page.tsx` is
@@ -40,20 +47,22 @@ needs no secret. `/models` reads the orderbook server-side (`app/models/page.tsx
 ```bash
 npm run db:generate   # drizzle-kit generate: write SQL from lib/db/schema.ts into drizzle/
 npm run db:migrate    # drizzle-kit migrate: apply pending migrations (needs DATABASE_URL)
-npm run db:seed       # load the fixtures into the two tables (needs DATABASE_URL)
+npm run db:seed       # load the fixtures into all eleven tables (needs DATABASE_URL)
 ```
 
 With `DATABASE_URL` unset, `getOrderbook()` returns the fixtures and reports `source: "fixtures"`.
 When it is set, the same function queries Postgres and maps rows back to the `Model` and `Provider`
-types; query errors are not caught, so a configured-but-broken database fails loudly. Money columns
-store integer micro-USD (`pool_in_micros` and friends); `lib/db/map.ts` converts to and from the USD
-rates the `Model` type exposes.
+types; query errors are not caught, so a configured-but-broken database fails loudly. Every money
+column is `bigint` micro-USD (`pool_in_micros` and friends), so the int4 ceiling of $2,147 is gone;
+`lib/db/map.ts` converts to and from the USD rates the `Model` type exposes. Display-only date and
+time columns (`traces.time`, `ledger_entries.date`, `api_keys.last_used`, `api_keys.created_at`)
+stay `text`, because `last_used` is a relative string such as "4s ago".
 
 Where `DATABASE_URL` is read from differs per command: Next and `db:seed` load `.env` then
 `.env.local` (the latter wins), while `drizzle-kit` (`db:generate`, `db:migrate`) reads `.env` only.
 Put the variable in `.env`, or export it in the shell, or `db:migrate` will miss a value that lives
 only in `.env.local`. `db:seed` runs as one `db.batch()` — a single neon-http transaction — so a
-failed seed leaves the previous orderbook intact instead of an empty one.
+failed seed leaves the previous rows intact instead of empty tables.
 
 ## Stack
 
@@ -125,8 +134,8 @@ lib/
   format.ts              usd, compactTokens, ms, pct, shortHash, classNames
   seo.ts                 SITE_URL, SITE_NAME, absoluteUrl, pageMetadata
   themes.ts              the five-theme registry
-  db/                    schema.ts, map.ts, queries.ts, seed.ts
-drizzle/                 0000_sharp_shockwave.sql plus meta/
+  db/                    schema.ts (eleven tables), map.ts, queries.ts, seed.ts
+drizzle/                 0000_sharp_shockwave.sql, 0001_dazzling_landau.sql plus meta/
 drizzle.config.ts        drizzle-kit config, reads DATABASE_URL
 public/
   AGENTS.md              agent brief served at /AGENTS.md
@@ -136,12 +145,12 @@ public/
 
 ## Data
 
-`lib/data.ts` is the single source for every number on the site — and the seed for the two Postgres
-tables: 10 models, 9 providers, 3 combos, 10 request traces, 10 ledger rows, 6 publisher nodes, 6
-edge points of presence, 6 status regions, 5 policy rows and 4 API key rows, plus scalars for
-balance, 30-day spend, lifetime savings, catalog size, pool node count and average discount. Traces
-carry four statuses (`200 OK`, `CACHE HIT`, `FAILOVER`, `BLOCKED`); combos are ordered `PRIMARY` /
-`FALLBACK 1` / `FALLBACK 2` chains with a blended rate and a sticky cache policy.
+`lib/data.ts` is the single source for every number on the site — and the seed for all eleven
+Postgres tables: 10 models, 9 providers, 3 combos, 10 request traces, 10 ledger rows, 6 publisher
+nodes, 6 edge points of presence, 6 status regions, 5 policy rows and 4 API key rows, plus scalars
+for balance, 30-day spend, lifetime savings, catalog size, pool node count and average discount.
+Traces carry four statuses (`200 OK`, `CACHE HIT`, `FAILOVER`, `BLOCKED`); combos are ordered
+`PRIMARY` / `FALLBACK 1` / `FALLBACK 2` chains with a blended rate and a sticky cache policy.
 
 Derived values are computed in the page from these fixtures, never added as parallel constants.
 `lib/format.ts` owns display formatting so units and precision stay identical across routes.

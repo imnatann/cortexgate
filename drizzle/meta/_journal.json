@@ -8,6 +8,13 @@
       "when": 1795790513007,
       "tag": "0000_sharp_shockwave",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1795791353257,
+      "tag": "0001_dazzling_landau",
+      "breakpoints": true
     }
   ]
 }

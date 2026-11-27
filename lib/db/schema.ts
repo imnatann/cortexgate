@@ -1,6 +1,31 @@
-import { doublePrecision, integer, jsonb, pgTable, text } from "drizzle-orm/pg-core";
-import type { ApiSurface, CachePolicy, ModelCategory, Provider } from "@/lib/data";
+import {
+  bigint,
+  boolean,
+  doublePrecision,
+  integer,
+  jsonb,
+  pgTable,
+  primaryKey,
+  text,
+} from "drizzle-orm/pg-core";
+import type {
+  ApiKeyRow,
+  ApiSurface,
+  CachePolicy,
+  Combo,
+  ComboStep,
+  LedgerRow,
+  LedgerType,
+  ModelCategory,
+  PolicyRow,
+  Pop,
+  Provider,
+  PublisherNode,
+  StatusRegion,
+  Trace,
+} from "@/lib/data";
 
+// Every USD amount is micro-USD (× 1_000_000) as bigint: int4 caps at $2,147 and balances exceed it.
 export const providers = pgTable("providers", {
   id: text("id").primaryKey(),
   name: text("name").notNull(),
@@ -22,14 +47,126 @@ export const models = pgTable("models", {
   maxOutput: integer("max_output").notNull(),
   ttftMs: integer("ttft_ms").notNull(),
   speed: integer("speed").notNull(),
-  poolInMicros: integer("pool_in_micros").notNull(),
-  poolOutMicros: integer("pool_out_micros").notNull(),
-  listInMicros: integer("list_in_micros").notNull(),
-  listOutMicros: integer("list_out_micros").notNull(),
+  poolInMicros: bigint("pool_in_micros", { mode: "number" }).notNull(),
+  poolOutMicros: bigint("pool_out_micros", { mode: "number" }).notNull(),
+  listInMicros: bigint("list_in_micros", { mode: "number" }).notNull(),
+  listOutMicros: bigint("list_out_micros", { mode: "number" }).notNull(),
   discountPct: doublePrecision("discount_pct").notNull(),
   nodes: integer("nodes").notNull(),
   tags: jsonb("tags").$type<string[]>().notNull(),
   cache: text("cache").$type<CachePolicy>().notNull(),
   surfaces: jsonb("surfaces").$type<ApiSurface[]>().notNull(),
   category: text("category").$type<ModelCategory>().notNull(),
+});
+
+export const combos = pgTable("combos", {
+  id: text("id").primaryKey(),
+  slug: text("slug").notNull(),
+  name: text("name").notNull(),
+  status: text("status").$type<Combo["status"]>().notNull(),
+  description: text("description").notNull(),
+  volumePerWeek: integer("volume_per_week").notNull(),
+  cacheHitPct: doublePrecision("cache_hit_pct").notNull(),
+  avgDiscountPct: doublePrecision("avg_discount_pct").notNull(),
+  activeRequests: integer("active_requests").notNull(),
+  avgTtftMs: integer("avg_ttft_ms").notNull(),
+});
+
+export const comboSteps = pgTable(
+  "combo_steps",
+  {
+    comboId: text("combo_id")
+      .notNull()
+      .references(() => combos.id, { onDelete: "cascade" }),
+    position: integer("position").notNull(),
+    modelId: text("model_id").notNull(),
+    role: text("role").$type<ComboStep["role"]>().notNull(),
+    trigger: text("trigger").notNull(),
+    rateMicros: bigint("rate_micros", { mode: "number" }).notNull(),
+    cache: text("cache").$type<CachePolicy>().notNull(),
+    share: doublePrecision("share").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.comboId, t.position] })],
+);
+
+export const traces = pgTable("traces", {
+  id: text("id").primaryKey(),
+  // Display-only strings: `time` is a clock label ("14:02:11") with no date part to anchor a timestamp.
+  time: text("time").notNull(),
+  route: text("route").notNull(),
+  modelId: text("model_id").notNull(),
+  pop: text("pop").notNull(),
+  ttftMs: integer("ttft_ms").notNull(),
+  tokensIn: integer("tokens_in").notNull(),
+  tokensOut: integer("tokens_out").notNull(),
+  costMicros: bigint("cost_micros", { mode: "number" }).notNull(),
+  status: text("status").$type<Trace["status"]>().notNull(),
+  note: text("note"),
+});
+
+export const ledgerEntries = pgTable("ledger_entries", {
+  id: text("id").primaryKey(),
+  // Display-only date label ("Nov 24") from the fixture, not a resolvable instant.
+  date: text("date").notNull(),
+  type: text("type").$type<LedgerType>().notNull(),
+  rail: text("rail").notNull(),
+  reference: text("reference").notNull(),
+  txHash: text("tx_hash").notNull(),
+  tokens: integer("tokens").notNull(),
+  amountMicros: bigint("amount_micros", { mode: "number" }).notNull(),
+  balanceAfterMicros: bigint("balance_after_micros", { mode: "number" }).notNull(),
+});
+
+export const publisherNodes = pgTable("publisher_nodes", {
+  id: text("id").primaryKey(),
+  alias: text("alias").notNull(),
+  region: text("region").notNull(),
+  pop: text("pop").notNull(),
+  models: jsonb("models").$type<string[]>().notNull(),
+  rateMicros: bigint("rate_micros", { mode: "number" }).notNull(),
+  ttftMs: integer("ttft_ms").notNull(),
+  earned24hMicros: bigint("earned_24h_micros", { mode: "number" }).notNull(),
+  healthPct: doublePrecision("health_pct").notNull(),
+  active: boolean("active").notNull(),
+});
+
+export const pops = pgTable("pops", {
+  code: text("code").primaryKey(),
+  city: text("city").notNull(),
+  region: text("region").notNull(),
+  p99Ms: doublePrecision("p99_ms").notNull(),
+  uptimePct: doublePrecision("uptime_pct").notNull(),
+  uptime90: jsonb("uptime_90").$type<number[]>().notNull(),
+});
+
+export const statusRegions = pgTable("status_regions", {
+  pop: text("pop").primaryKey(),
+  city: text("city").notNull(),
+  uptimePct: doublePrecision("uptime_pct").notNull(),
+  poolNodes: integer("pool_nodes").notNull(),
+  medianTtftMs: integer("median_ttft_ms").notNull(),
+  p99Ms: doublePrecision("p99_ms").notNull(),
+  spark: jsonb("spark").$type<number[]>().notNull(),
+});
+
+export const policyRows = pgTable("policy_rows", {
+  id: text("id").primaryKey(),
+  name: text("name").notNull(),
+  scope: text("scope").notNull(),
+  action: text("action").notNull(),
+  status: text("status").$type<PolicyRow["status"]>().notNull(),
+  detail: text("detail").notNull(),
+});
+
+export const apiKeys = pgTable("api_keys", {
+  id: text("id").primaryKey(),
+  name: text("name").notNull(),
+  prefix: text("prefix").notNull(),
+  allowedRoutes: jsonb("allowed_routes").$type<string[]>().notNull(),
+  spendMicros: bigint("spend_micros", { mode: "number" }).notNull(),
+  capMicros: bigint("cap_micros", { mode: "number" }).notNull(),
+  // Relative display string ("4s ago"): cannot become a timestamp without inventing a base instant.
+  lastUsed: text("last_used").notNull(),
+  zeroRetention: boolean("zero_retention").notNull(),
+  createdAt: text("created_at").notNull(),
 });

@@ -2,7 +2,8 @@
 
 CortexGate is a concept interface for a pay-as-you-go multi-LLM gateway and pooled inference
 marketplace: a Next.js 16 App Router site whose figures are typed fixtures in `lib/data.ts` and
-whose interactions are local state. There is no backend and no live model call.
+whose interactions are local state. The only server-side path is the optional Postgres orderbook
+read; there is no live model call.
 
 Markdown in this directory is the source of truth. `THEME_SPEC.md` is authoritative for tokens,
 `CONSOLE_SPEC.md` for the console shell, `README.md` for routes and structure.
@@ -51,9 +52,10 @@ Verified on 2026-11-27:
 
 ### Database
 
-Neon Postgres via Drizzle ORM landed, scoped to exactly one table pair: `providers` and `models`.
-Everything else — combos, traces, ledger, keys, publisher nodes, PoPs, status, policy rows — is
-still a typed fixture in `lib/data.ts`. There is still no auth, no payment rail, no live model call.
+Neon Postgres via Drizzle ORM landed first, scoped to exactly one table pair: `providers` and
+`models`. Everything else — combos, traces, ledger, keys, publisher nodes, PoPs, status, policy rows —
+was still a typed fixture in `lib/data.ts` at that point; the nine remaining tables followed, below.
+There is still no auth, no payment rail, no live model call.
 
 Files: `drizzle.config.ts`, `lib/db/schema.ts`, `lib/db/map.ts`, `lib/db/queries.ts`,
 `lib/db/seed.ts`, `drizzle/0000_sharp_shockwave.sql` plus `drizzle/meta/`. Dependencies:
@@ -72,7 +74,7 @@ leaves the orderbook half-wiped.
 `qwen/qwen-3-max` under provider `qwen`, which has no row in the nine-pool provider table, and the FK
 made the seed fail (proven against PGlite).
 
-Money rule: USD-per-1M-token rates are stored as integer micro-USD (`pool_in_micros`,
+Money rule: USD-per-1M-token rates are stored as `bigint` micro-USD (`pool_in_micros`,
 `pool_out_micros`, `list_in_micros`, `list_out_micros`), never float. `lib/db/map.ts` converts at the
 boundary, so the `Model` type keeps USD rates.
 
@@ -86,6 +88,25 @@ prerendered.
 Verified on 2026-11-27: `npm run typecheck` clean; `next build` green with 23 routes and `/models` as
 `ƒ (Dynamic)`; the generated DDL and real seed inserts executed against PGlite and every fixture
 field round-tripped (`ROUNDTRIP OK`, 10 models / 9 providers, `totalPoolNodes` 14,820).
+
+The remaining nine tables then landed, taking the schema to eleven and the seed to every one of them
+in the same single `db.batch()` transaction. New: `combos` and `combo_steps` (the fallback chains;
+`combo_steps` carries a composite primary key of `combo_id` + `position` and a foreign key to
+`combos.id` with `ON DELETE CASCADE`, so a chain and its steps cannot diverge), `traces`,
+`ledger_entries`, `publisher_nodes`, `pops`, `status_regions`, `policy_rows` and `api_keys`. All
+twelve money columns are now `bigint` micro-USD; the four pre-existing `models` columns moved off
+`integer` because int4 caps at $2,147 and balances exceed it. Display-only date and time columns
+(`traces.time`, `ledger_entries.date`, `api_keys.last_used`, `api_keys.created_at`) stay `text`:
+`last_used` is a relative string ("4s ago"), so a timestamp would mean inventing a base instant.
+Migration `drizzle/0001_dazzling_landau.sql` adds the nine tables plus four `ALTER COLUMN ... SET
+DATA TYPE bigint` statements; `0000_sharp_shockwave.sql` is untouched. The tables exist and are
+seeded, but `/models` is still the only route that reads from Postgres.
+
+Verified on 2026-11-27: migrations 0000 and 0001 applied to PGlite, the seed order executed in one
+transaction, and all eleven tables round-tripped field-for-field against the fixtures (`ROUNDTRIP
+OK`): 9 providers, 10 models, 3 combos, 9 steps, 10 traces, 10 ledger entries, 6 nodes, 6 pops, 6
+regions, 5 policies, 4 keys. Twelve money columns, all `bigint`. A deliberately failing transaction
+rolled back leaving every row intact.
 
 ### Knowledge graph (retired)
 
@@ -117,7 +138,7 @@ delivered system. Known drift: `CONSOLE_SPEC.md` section 1 still describes two t
 - `CONSOLE_SPEC.md` section 1 is stale (two themes, `cg-theme`).
 - Screenshots live only in `/tmp/ship`; nothing is committed.
 - There is no automated test suite.
-- Only `providers` and `models` are migrated; the other eight tables (combos, traces, ledger, keys,
-  publisher nodes, PoPs, status, policy) remain fixtures.
+- Only `/models` reads from Postgres; `/dashboard`, `/logs`, `/wallet`, `/publisher` and `/status`
+  still render fixtures.
 - No live Neon project is provisioned in this repo; with `DATABASE_URL` unset the site runs on
   fixtures.
