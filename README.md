@@ -20,14 +20,14 @@ npm run typecheck  # tsc --noEmit
 ```
 
 Node 20+ required. Nothing else is needed: with no environment file the site runs entirely on the
-fixtures. An optional Neon database can back the six server-side routes; see below. `NEXT_PUBLIC_SITE_URL`
+fixtures. A local Postgres database can back the six server-side routes; see below. `NEXT_PUBLIC_SITE_URL`
 optionally overrides the canonical origin used for metadata, sitemap and absolute links; it defaults
 to `https://cortexgate.ai`.
 
 ## Database (optional)
 
 The site runs with zero setup. With no `DATABASE_URL`, all six server-side routes render from the
-fixtures in `lib/data.ts`. A Neon Postgres database can hold the whole console dataset, and six
+fixtures in `lib/data.ts`. A Postgres database can hold the whole console dataset, and six
 routes read it: `/dashboard`, `/logs`, `/models`, `/publisher`, `/status` and `/wallet`. The other
 seventeen routes are fixture-only.
 
@@ -52,13 +52,26 @@ npm run db:migrate    # drizzle-kit migrate: apply pending migrations (needs DAT
 npm run db:seed       # load the fixtures into all eleven tables (needs DATABASE_URL)
 ```
 
-### Provisioning
+### Provisioning (local)
 
-`npx neonctl@latest claim create --region-id aws-ap-southeast-1 --file .env` needs no account: it
-creates a temporary Neon project and writes `DATABASE_URL` into `.env`. The project is deleted after
-72 hours unless claimed — `npx neonctl@latest claim status` prints the id and expiry, and
-`npx neonctl@latest claim accept --open` opens the page where you sign in and take ownership.
-Then `npm run db:migrate && npm run db:seed`.
+The local database is a project-scoped Postgres 17 cluster: no global service, no Docker, data in
+`.pgdata/` (gitignored).
+
+```bash
+brew install postgresql@17
+initdb -D .pgdata -U cortexgate --auth=trust --encoding=UTF8 --locale=C
+npm run db:up                            # pg_ctl start on 127.0.0.1:5433
+createdb -h 127.0.0.1 -p 5433 -U cortexgate cortexgate
+npm run db:migrate && npm run db:seed
+```
+
+`npm run db:down` stops it. `.env` then holds
+`DATABASE_URL=postgresql://cortexgate@127.0.0.1:5433/cortexgate`.
+
+A remote Neon database works with the same driver and the same three commands: point
+`DATABASE_URL` at the endpoint. `npx neonctl@latest claim create --file .env` provisions a temporary
+project without an account, and `npx neonctl@latest claim accept --open` claims it before the
+72-hour expiry. The `pg` driver speaks plain TCP, so one code path covers both.
 
 With `DATABASE_URL` unset, `getConsoleData()` in `lib/db/queries.ts` returns the fixtures and reports
 `source: "fixtures"`; it is request-cached, so a page and its children share one load, and it loads
@@ -76,8 +89,8 @@ stay `text`, because `last_used` is a relative string such as "4s ago".
 Where `DATABASE_URL` is read from differs per command: Next and `db:seed` load `.env` then
 `.env.local` (the latter wins), while `drizzle-kit` (`db:generate`, `db:migrate`) reads `.env` only.
 Put the variable in `.env`, or export it in the shell, or `db:migrate` will miss a value that lives
-only in `.env.local`. `db:seed` runs as one `db.batch()` — a single neon-http transaction — so a
-failed seed leaves the previous rows intact instead of empty tables.
+only in `.env.local`. `db:seed` runs as one `db.transaction()` — the deletes and inserts commit
+together — so a failed seed leaves the previous rows intact instead of empty tables.
 
 ## Stack
 
@@ -87,7 +100,7 @@ failed seed leaves the previous rows intact instead of empty tables.
 | `react`, `react-dom` | 19.3.1 | UI and local state |
 | `three` | 0.187.0 | Landing hero only, loaded by dynamic import |
 | `drizzle-orm` | 0.45.4 | Typed Postgres queries for the optional console data |
-| `@neondatabase/serverless` | 1.2.2 | Neon HTTP driver, used only in `lib/db/queries.ts` |
+| `pg` | 8.23.1 | Postgres driver, used only in `lib/db/queries.ts` and `lib/db/seed.ts` |
 | `typescript` | 5.9 (`strict`) | Types |
 | `@types/*` | node 24, react 19, three 0.187 | Types |
 

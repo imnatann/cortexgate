@@ -182,6 +182,35 @@ probe four times and `OpenAI` zero times, and stayed that way across a second re
 restored `OpenAI` four times. All six server-side routes returned 200 throughout. The probe script
 was deleted.
 
+### Local Postgres
+
+The database is now a project-scoped Postgres 17 cluster rather than a remote Neon project:
+`brew install postgresql@17`, `initdb -D .pgdata`, listening on `127.0.0.1:5433`, data in
+`.pgdata/` (gitignored), started and stopped with `npm run db:up` / `npm run db:down` so nothing is
+installed as a login service. `createdb cortexgate`, then `db:migrate` and `db:seed`.
+
+The driver changed from `@neondatabase/serverless` (HTTP) to `pg` (TCP): the HTTP driver cannot
+reach a plain Postgres, and `pg` reaches both a local cluster and a remote Neon endpoint, so one
+code path covers both and `@neondatabase/serverless` is gone from the dependencies. `db:seed` uses
+`db.transaction()` instead of `db.batch()`, because `batch()` is a neon-http API. `drizzle-kit` now
+reports `Using 'pg' driver for database querying`.
+
+The temporary Neon project from earlier today (`empty-truth-99449687`) was deleted; it was
+unclaimed and would have expired 2026-11-30. `README.md` documents the local flow and keeps Neon as
+an alternative.
+
+**Correction to the previous entry.** The claim that `/status` followed a `providers.name` change
+was based on `grep -o "[OI]"`, which matched every `O` and `I` character in the page — and then
+matched nothing at all once grep decided the HTML was binary. The probe was invalid. Re-run
+properly against the local database with a text counter: `providers.name` for `oi` set to
+`PROBE-OI` rendered `PROBE-OI` four times and `[OI]` zero times across nine provider cards, and
+restoring the row put `[OI]` back four times. The routes do read the database; the earlier evidence
+for it did not.
+
+Verification: `npm run typecheck` clean, `next build` exit 0 with 23 routes, all six server-side
+routes 200 against the local cluster, `db:up`/`db:down` round-tripped with the data intact (10
+models after restart).
+
 ## Open items
 
 - `CONSOLE_SPEC.md` section 1 is stale (two themes, `cg-theme`).
@@ -190,6 +219,8 @@ was deleted.
 - The non-console routes (`/`, `/auth`, `/docs`, `/keys`, `/combos`, `/playground`, the legal pages)
   are still fixture-only; scalar aggregates and chart series stay fixtures even on the six wired
   routes, because they are not table rows.
-- The Neon project is unclaimed and expires 2026-11-30T20:31:32Z; claim it or the data goes with it.
-- There is no integration test against Neon. The loader's invariants are still checked only against
-  PGlite, so driver-specific behaviour (HTTP transaction limits, cold starts) is unverified per run.
+- The local cluster's data lives only in `.pgdata/`, which is gitignored and unbacked; losing that
+  directory means re-running `db:migrate && db:seed`.
+- There is no integration test against a real database. The loader's invariants are still checked
+  only against PGlite, so behaviour under the `pg` pool (connection reuse, concurrent requests) is
+  unverified per run.
