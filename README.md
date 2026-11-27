@@ -52,6 +52,14 @@ npm run db:migrate    # drizzle-kit migrate: apply pending migrations (needs DAT
 npm run db:seed       # load the fixtures into all eleven tables (needs DATABASE_URL)
 ```
 
+### Provisioning
+
+`npx neonctl@latest claim create --region-id aws-ap-southeast-1 --file .env` needs no account: it
+creates a temporary Neon project and writes `DATABASE_URL` into `.env`. The project is deleted after
+72 hours unless claimed — `npx neonctl@latest claim status` prints the id and expiry, and
+`npx neonctl@latest claim accept --open` opens the page where you sign in and take ownership.
+Then `npm run db:migrate && npm run db:seed`.
+
 With `DATABASE_URL` unset, `getConsoleData()` in `lib/db/queries.ts` returns the fixtures and reports
 `source: "fixtures"`; it is request-cached, so a page and its children share one load, and it loads
 all eleven tables. When the variable is set, the same function queries Postgres and maps rows back

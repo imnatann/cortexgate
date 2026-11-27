@@ -162,6 +162,26 @@ a 954 MB re-pull for them. Docker Desktop is stopped; nothing in this repo start
 delivered system. Known drift: `CONSOLE_SPEC.md` section 1 still describes two themes and
 `cg-theme`; `THEME_SPEC.md` wins.
 
+## 2026-11-28
+
+### Live Neon project
+
+A real Neon project now exists and the console reads it: project `empty-truth-99449687`, branch
+`br-snowy-frog-bijhicc6`, region `aws-ap-southeast-1`, created with `neonctl claim create` so no
+account was needed. It is **unclaimed** and expires 2026-11-30T20:31:32Z unless claimed with
+`npx neonctl@latest claim accept --open`.
+
+`DATABASE_URL` lives in `.env` (gitignored, with a matching `.env.example`). `npm run db:migrate`
+applied `0000` and `0001`, `npm run db:seed` loaded all eleven tables, and a direct count against
+the endpoint returned 9 providers, 10 models, 3 combos, 9 steps, 10 traces, 10 ledger entries, 6
+nodes, 6 pops, 6 regions, 5 policies, 4 keys, with all 12 money columns reported as `bigint`.
+
+End-to-end proof that the routes read the database and not the fixtures: with the app served against
+Neon, `providers.name` for `oi` was changed to a probe string, `/status` immediately rendered the
+probe four times and `OpenAI` zero times, and stayed that way across a second request; re-seeding
+restored `OpenAI` four times. All six server-side routes returned 200 throughout. The probe script
+was deleted.
+
 ## Open items
 
 - `CONSOLE_SPEC.md` section 1 is stale (two themes, `cg-theme`).
