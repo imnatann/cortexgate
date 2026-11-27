@@ -1,0 +1,320 @@
+/* Shared legal layout for terms, privacy, and refund policy. */
+
+.page {
+  padding-block: clamp(32px, 5vw, 56px) clamp(56px, 7vw, 96px);
+}
+
+/* Document measure: the TOC and prose pair stays centred, so a wide viewport
+   does not leave the whole column hugging the left gutter. */
+/* The two tracks sum to the readable measure, and the pair is centred, so a wide
+   viewport gets equal margins instead of a column pinned to the left gutter. */
+.layout {
+  display: grid;
+  grid-template-columns: 216px minmax(0, 72ch);
+  gap: clamp(28px, 4vw, 56px);
+  align-items: start;
+  justify-content: center;
+}
+
+.head {
+  grid-column: 1 / -1;
+  padding-block-end: var(--s5);
+  border-bottom: 1px solid var(--border);
+}
+
+.title {
+  margin-block: 10px 12px;
+  max-width: 26ch;
+  font-size: clamp(1.5rem, 2.8vw, 2rem);
+  line-height: 1.12;
+  letter-spacing: -0.025em;
+  font-weight: 600;
+  text-wrap: balance;
+}
+
+.lede {
+  max-width: 62ch;
+  margin: 0;
+  color: var(--fg-secondary);
+  font-size: 13px;
+  line-height: 1.7;
+  text-wrap: pretty;
+}
+
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  margin-block-start: var(--s3);
+  color: var(--fg-muted);
+  font-family: var(--font-code);
+  font-size: 12px;
+  letter-spacing: 0.04em;
+}
+
+/* Contents --------------------------------------------------------------- */
+
+.toc {
+  position: sticky;
+  top: 84px;
+  min-width: 0;
+}
+
+.tocTitle {
+  margin: 0 0 8px;
+  color: var(--fg-muted);
+  font-family: var(--font-code);
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.tocList {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: clause;
+}
+
+.tocList a {
+  display: block;
+  padding: 6px 8px 6px 10px;
+  border-inline-start: 2px solid transparent;
+  color: var(--fg-secondary);
+  font-size: 13px;
+  line-height: 1.4;
+  text-decoration: none;
+}
+
+.tocList a::before {
+  counter-increment: clause;
+  content: counter(clause, decimal-leading-zero) "  ";
+  color: var(--fg-muted);
+  font-family: var(--font-code);
+  font-size: 12px;
+}
+
+.tocList a:hover {
+  color: var(--accent-text);
+  border-inline-start-color: var(--accent);
+}
+
+.tocList a:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* Body ------------------------------------------------------------------- */
+
+.body {
+  max-width: 72ch;
+  min-width: 0;
+}
+
+.section {
+  padding-block: var(--s5);
+  border-bottom: 1px solid var(--border);
+  scroll-margin-top: 88px;
+}
+
+.section:first-of-type {
+  padding-block-start: 0;
+}
+
+.section:last-of-type {
+  border-bottom: 0;
+  padding-block-end: 0;
+}
+
+.sectionHead {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.sectionNumber {
+  color: var(--fg-muted);
+  font-family: var(--font-code);
+  font-size: 12px;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  font-variant-numeric: tabular-nums;
+}
+
+.section h2 {
+  margin: 0;
+  color: var(--fg);
+  font-size: 14px;
+  line-height: 1.35;
+  font-weight: 600;
+  letter-spacing: -0.005em;
+}
+
+.section p {
+  margin-block: 0 12px;
+  color: var(--fg-secondary);
+  font-size: 13px;
+  line-height: 1.72;
+  text-wrap: pretty;
+}
+
+.section p:last-child {
+  margin-bottom: 0;
+}
+
+.section ul,
+.section ol {
+  margin: 0 0 12px;
+  padding-inline-start: 20px;
+  color: var(--fg-secondary);
+  font-size: 13px;
+  line-height: 1.72;
+}
+
+.section li {
+  margin-block: 6px;
+}
+
+.section li::marker {
+  color: var(--fg-muted);
+}
+
+.section strong {
+  color: var(--fg);
+  font-weight: 600;
+}
+
+.code {
+  padding: 1px 5px;
+  border: 1px solid var(--border);
+  background: var(--code);
+  color: var(--fg);
+  font-family: var(--font-code);
+  font-size: 0.92em;
+  white-space: nowrap;
+}
+
+.link {
+  color: var(--accent-text);
+  text-decoration: underline;
+  text-decoration-color: var(--border-strong);
+  text-underline-offset: 3px;
+}
+
+.link:hover {
+  color: var(--accent-text-hover);
+  text-decoration-color: var(--accent-hover);
+}
+
+.link:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* Retention table -------------------------------------------------------- */
+
+.tableWrap {
+  overflow-x: auto;
+  margin-block: 12px var(--s3);
+  border: 1px solid var(--border);
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.table th {
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface-sunken);
+  color: var(--fg-muted);
+  font-family: var(--font-code);
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  text-align: start;
+  white-space: nowrap;
+}
+
+.table td {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border);
+  color: var(--fg-secondary);
+  vertical-align: top;
+}
+
+.table tr:last-child td {
+  border-bottom: 0;
+}
+
+.table td:first-child {
+  color: var(--fg);
+}
+
+/* Footer of a page ------------------------------------------------------- */
+
+.foot {
+  grid-column: 1 / -1;
+  margin-block-start: var(--s6);
+  padding-block-start: var(--s4);
+  border-top: 1px solid var(--border);
+  color: var(--fg-muted);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.foot p {
+  margin: 0;
+}
+
+.footLinks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2) var(--s4);
+  margin-block-start: var(--s2);
+}
+
+/* Responsive ------------------------------------------------------------- */
+
+@media (max-width: 900px) {
+  .layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--s4);
+  }
+
+  .toc {
+    position: static;
+    padding: var(--s3);
+    border: 1px solid var(--border);
+    background: var(--surface);
+  }
+
+  .tocList {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 2px var(--s4);
+  }
+
+  .body {
+    max-width: none;
+  }
+}
+
+@media (max-width: 560px) {
+  .tocList {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .section {
+    padding-block: var(--s4);
+  }
+}

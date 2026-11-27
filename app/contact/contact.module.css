@@ -1,0 +1,60 @@
+/* Contact: one notice, three address cards. */
+
+/* One document column: header, note and channel grid share the same measure,
+   centred, so the page does not hug the left gutter on a wide viewport. */
+.doc {
+  max-width: 1040px;
+  margin-inline: auto;
+}
+
+.note {
+  max-width: none;
+  margin-block-end: var(--s5);
+  padding: var(--s3) var(--s4);
+  border: 1px solid var(--border);
+  background: var(--surface-sunken);
+  color: var(--fg-secondary);
+  font-size: 13px;
+  line-height: 1.7;
+}
+
+.channels {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: var(--s4);
+  padding-block-end: clamp(48px, 6vw, 80px);
+}
+
+/* Cards share a row height, so the actions sit on the baseline instead of
+   leaving a hollow block under the shortest channel. */
+.channel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+}
+
+.channel > :last-child {
+  margin-top: auto;
+}
+
+.channel p {
+  color: var(--fg-secondary);
+  font-size: 13px;
+  line-height: 1.7;
+  text-wrap: pretty;
+}
+
+.mail {
+  font-family: var(--font-code);
+  font-size: 13px;
+  color: var(--accent-text);
+  text-decoration: underline;
+  text-decoration-color: var(--border-strong);
+  text-underline-offset: 3px;
+  overflow-wrap: anywhere;
+}
+
+.mail:hover {
+  color: var(--accent-text-hover);
+  text-decoration-color: var(--accent-hover);
+}

@@ -1,0 +1,872 @@
+/* Wallet page. Tokens only; the QR placeholder reads variables inside SVG fills. */
+
+.lede {
+  max-width: 68ch;
+  margin: 0 0 20px;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--fg-secondary);
+}
+
+.heroGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  gap: 16px;
+  align-items: stretch;
+}
+
+@media (max-width: 1100px) {
+  .heroGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* ----------------------------------------------------------------- balance */
+
+.balanceCard {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 16px;
+  height: 100%;
+  padding: 18px;
+}
+
+.cardTitle {
+  margin: 0;
+  font-family: var(--font-sans), system-ui, sans-serif;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.35;
+  letter-spacing: -0.01em;
+  color: var(--fg);
+}
+
+.overline {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-family: var(--font-sans), system-ui, sans-serif;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.4;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--fg-muted);
+}
+
+.balanceHead {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.balanceValue {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0;
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  color: var(--fg);
+}
+
+.balanceUnit {
+  font-family: var(--font-sans), system-ui, sans-serif;
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--fg-muted);
+}
+
+.balanceNote {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--fg-muted);
+}
+
+.subMetrics {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+}
+
+.metricBlock {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  padding: 12px 0;
+}
+
+.metricBlock + .metricBlock {
+  padding-left: 14px;
+  border-left: 1px solid var(--border);
+}
+
+.metricValue {
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  color: var(--fg);
+}
+
+.metricNote {
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--fg-muted);
+}
+
+.autoPanel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid var(--border);
+  background: var(--surface-sunken);
+}
+
+.autoGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+@media (max-width: 480px) {
+  .autoGrid,
+  .subMetrics {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .metricBlock + .metricBlock {
+    padding-left: 0;
+    border-left: 0;
+    border-top: 1px solid var(--border);
+  }
+}
+
+.moneyInput {
+  position: relative;
+  display: block;
+}
+
+.moneyInput > span {
+  position: absolute;
+  left: 11px;
+  top: 50%;
+  transform: translateY(-50%);
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 12.5px;
+  color: var(--fg-muted);
+  pointer-events: none;
+}
+
+.moneyInput input {
+  padding-left: 24px;
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.fieldHint {
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--fg-muted);
+}
+
+.fieldError {
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--danger-fg);
+}
+
+.autoSummary {
+  margin: 0;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--fg-secondary);
+}
+
+.grantLine {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  margin-top: auto;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--fg-secondary);
+}
+
+/* ---------------------------------------------------------------- terminal */
+
+.terminalCard {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 18px;
+}
+
+.terminalHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--border);
+}
+
+.terminalHead > div {
+  min-width: 0;
+}
+
+.simNote {
+  margin: 4px 0 0;
+  max-width: 46ch;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--fg-muted);
+}
+
+.step {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.stepNum {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  padding: 0 4px;
+  border: 1px solid var(--border-strong);
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 12px;
+  letter-spacing: 0;
+  line-height: 16px;
+  color: var(--fg-secondary);
+}
+
+.amountRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.amountOption {
+  flex: 1 1 68px;
+  min-height: 44px;
+  padding: 8px 10px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--fg-secondary);
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 16px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+  cursor: pointer;
+  transition:
+    background-color var(--dur-1) var(--ease),
+    color var(--dur-1) var(--ease),
+    border-color var(--dur-1) var(--ease);
+}
+
+.amountOption:hover:not(:disabled) {
+  color: var(--fg);
+  border-color: var(--fg-muted);
+  background: var(--surface-hover);
+}
+
+.amountOption:active:not(:disabled) {
+  background: var(--bg-active);
+}
+
+.amountOption[aria-pressed="true"] {
+  background: var(--accent-tint);
+  border-color: var(--accent-border);
+  color: var(--ink-primary);
+}
+
+.amountOption[aria-pressed="true"]:hover:not(:disabled) {
+  background: var(--accent-tint);
+  border-color: var(--accent-primary-hover);
+  color: var(--ink-primary);
+}
+
+.amountOption:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.amountOption:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.fieldRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+
+.inputWrap {
+  position: relative;
+  display: block;
+}
+
+.inputPrefix {
+  position: absolute;
+  left: 11px;
+  top: 50%;
+  transform: translateY(-50%);
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 12.5px;
+  color: var(--fg-muted);
+  pointer-events: none;
+}
+
+.prefixedInput {
+  padding-left: 24px;
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.inputInvalid {
+  border-color: var(--danger-fg);
+  box-shadow: inset 0 0 0 1px var(--danger-fg);
+}
+
+.errorText {
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--danger-fg);
+}
+
+.railFieldset {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.railGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+@media (max-width: 520px) {
+  .railGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.rail {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 52px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  cursor: pointer;
+  transition:
+    border-color var(--dur-1) var(--ease),
+    background-color var(--dur-1) var(--ease);
+}
+
+.rail:hover {
+  border-color: var(--border-strong);
+  background: var(--surface-hover);
+}
+
+.rail[data-checked="true"] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.rail[data-checked="true"] .railFinality {
+  color: var(--ink-secondary);
+}
+
+.railInput {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.railInput:focus-visible + .railBody {
+  outline: 2px solid var(--focus);
+  outline-offset: 4px;
+}
+
+.railInput:disabled ~ .railBody {
+  opacity: 0.55;
+}
+
+.railBody {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.railName {
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.3;
+  color: var(--fg);
+}
+
+.railFinality {
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 12px;
+  line-height: 1.4;
+  letter-spacing: 0.04em;
+  color: var(--fg-muted);
+}
+
+.railMark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 18px;
+  height: 18px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--accent-fg);
+}
+
+.rail[data-checked="true"] .railMark {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+/* ----------------------------------------------------------------- preview */
+
+.preview {
+  padding: 14px;
+  border: 1px solid var(--border);
+  background: var(--surface-sunken);
+}
+
+.previewGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  gap: 14px;
+}
+
+@media (max-width: 620px) {
+  .previewGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.depositBox {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  min-width: 0;
+}
+
+@media (max-width: 400px) {
+  .depositBox {
+    flex-direction: column;
+  }
+}
+
+.qrWrap {
+  flex: 0 0 auto;
+  padding: 6px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.qr {
+  display: block;
+  width: 88px;
+  height: 88px;
+  /* The grid ships as an asset so it stays out of the HTML; masking it keeps
+     the modules on --fg in every theme. */
+  background: var(--fg);
+  -webkit-mask: url("/deposit-qr.svg") center / contain no-repeat;
+  mask: url("/deposit-qr.svg") center / contain no-repeat;
+}
+
+.depositMeta {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.addressRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.address {
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 12.5px;
+  letter-spacing: 0.02em;
+  color: var(--fg);
+  overflow-wrap: anywhere;
+}
+
+.badgeRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.amountMono {
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--fg-secondary);
+}
+
+.yieldBox {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  min-width: 0;
+}
+
+.yieldLine {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--fg-secondary);
+}
+
+.yieldLine strong {
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 13.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--fg);
+}
+
+.fiatBox {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.fiatRef {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--fg-secondary);
+}
+
+/* ---------------------------------------------------------------- progress */
+
+.confirmBlock {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+
+.confirmBtn {
+  width: 100%;
+  min-height: 36px;
+}
+
+.progressBlock {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.progressTrack {
+  height: 3px;
+  background: var(--border);
+  overflow: hidden;
+}
+
+.progressFill {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  transform-origin: left center;
+  transition: transform 420ms var(--ease);
+}
+
+.steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.stepItem {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--fg-muted);
+}
+
+.stepItem[data-state="active"] {
+  color: var(--fg);
+}
+
+.stepItem[data-state="done"] {
+  color: var(--fg-secondary);
+}
+
+.stepDot {
+  width: 6px;
+  height: 6px;
+  border: 1px solid currentColor;
+  background: transparent;
+}
+
+.stepItem[data-state="done"] .stepDot,
+.stepItem[data-state="active"] .stepDot {
+  background: currentColor;
+}
+
+.stepItem[data-state="active"] .stepDot {
+  animation: wallet-step-pulse 1100ms var(--ease) infinite;
+}
+
+@keyframes wallet-step-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.4;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stepItem[data-state="active"] .stepDot {
+    animation: none;
+  }
+  .progressFill {
+    transition: none;
+  }
+  .amountOption,
+  .rail,
+  .receiptButton {
+    transition: none;
+  }
+}
+
+/* ------------------------------------------------------------------ ledger */
+
+.ledgerCard {
+  margin-top: 20px;
+  padding: 0;
+  border: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.ledgerHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 16px 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.ledgerHead > div {
+  min-width: 0;
+}
+
+.ledgerSub {
+  margin: 4px 0 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--fg-muted);
+}
+
+.dateCell {
+  white-space: nowrap;
+  font-size: 12px;
+  color: var(--fg-secondary);
+}
+
+.typeCell {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+.railLine {
+  margin-top: 1px;
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 12px;
+  line-height: 1.4;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--fg-muted);
+}
+
+.hashCell {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.hashText {
+  font-size: 12px;
+  color: var(--fg-secondary);
+}
+
+.ledgerCard :global(.table-wrap) {
+  border: 0;
+}
+
+.ledgerTable {
+  min-width: 860px;
+}
+
+.ledgerTable tbody td {
+  height: 44px;
+  padding: 0 14px;
+  font-size: 13px;
+  border-bottom: 1px solid var(--border);
+}
+
+.ledgerTable tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.ledgerTable tbody tr:hover td {
+  background: var(--surface-hover);
+}
+
+.ledgerTable tbody td.amountIn {
+  color: var(--status-ok-ink);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.ledgerTable tbody td.amountOut {
+  color: var(--ink-primary);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
+.ledgerTable tbody td.balanceAfter {
+  color: var(--fg);
+  font-variant-numeric: tabular-nums;
+}
+
+.actionCell {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.receiptButton {
+  display: inline-flex;
+  align-items: center;
+  min-height: 28px;
+  padding: 3px 10px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--fg-secondary);
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    color var(--dur-1) var(--ease),
+    background-color var(--dur-1) var(--ease),
+    border-color var(--dur-1) var(--ease);
+}
+
+.receiptButton:hover {
+  color: var(--fg);
+  background: var(--surface-hover);
+  border-color: var(--fg-muted);
+}
+
+.receiptButton:active {
+  background: var(--surface-sunken);
+}
+
+.receiptButton:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.emptyState {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 16px;
+  padding: 26px 18px;
+  border: 1px dashed var(--border-strong);
+}
+
+.emptyTitle {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--fg);
+}
+
+.emptyBody {
+  margin: 0 0 6px;
+  max-width: 52ch;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--fg-muted);
+}
+
+@media (max-width: 640px) {
+  .ledgerHead {
+    padding: 14px 12px 10px;
+  }
+
+  .ledgerTable tbody td {
+    padding: 0 10px;
+  }
+}

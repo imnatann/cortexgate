@@ -1,0 +1,192 @@
+# AGENTS.md
+
+Operating notes for coding agents in `cortexgate-app`. Read this before touching code, then read
+`AGENT_CONTRACT.md` for exact prop signatures.
+
+## 1. What this project is
+
+A concept site for a pay-as-you-go multi-LLM gateway and pooled inference marketplace, built as a
+Next.js App Router app. Every metric, rate, balance, key, trace, and payout is a typed fixture in
+`lib/data.ts`. Every interaction is local React state. There is no backend, no payment rail, no
+auth provider, and no live model call; simulated behavior is labeled as simulated in context.
+
+Do not describe this app as a working gateway or add network calls to make it one.
+
+## 2. Run
+
+| Command | Effect |
+|---|---|
+| `npm install` | Install dependencies |
+| `npm run dev` | Dev server on http://localhost:3000 |
+| `npm run build` | Production build (`next build`) |
+| `npm start` | Serve the build (`next start`) |
+| `npm run typecheck` | `tsc --noEmit` |
+
+Node 20+ required.
+
+## 3. Stack
+
+| Package | Version |
+|---|---|
+| next | 16.4.6 |
+| react | 19.3.1 |
+| react-dom | 19.3.1 |
+| three | 0.187.0 |
+| typescript (dev) | ^5.9.0 |
+| @types/node (dev) | ^24.0.0 |
+| @types/react (dev) | ^19.0.0 |
+| @types/react-dom (dev) | ^19.0.0 |
+| @types/three (dev) | ^0.187.0 |
+
+No Tailwind. No UI kit. No animation library. Styling is CSS Modules plus the global token layer in
+`app/globals.css`. `three` is used only by the hero (`components/hero/engine.ts`).
+
+## 4. Directory map
+
+| Path | Contents |
+|---|---|
+| `app/` | One folder per route with `page.tsx` plus co-located `*.module.css`; global tokens in `globals.css`; `layout.tsx`; metadata routes |
+| `components/brand/` | `Logo.tsx` |
+| `components/site/` | `SiteHeader.tsx`, `SiteFooter.tsx` (public routes) |
+| `components/console/` | `ConsoleShell.tsx` (sidebar, topbar, mobile drawer, `main#main`) |
+| `components/hero/` | `HeroStage.tsx` plus the Three.js `engine.ts` and its module CSS |
+| `components/ui/` | `Tabs`, `Toggle`, `CopyButton`, `Modal`, `Drawer`, `InlineNotice`, `StatusChip`, `SpendBar`, `CodeBlock`, `SearchDialog`, `ThemeSwitcher`, `icons.tsx`, `charts/` (`Sparkline`, `AreaChart`, `BarChart`) |
+| `components/<route>/` | Feature components, one folder per console/feature route: landing, auth, dashboard, models, playground, combos, keys, logs, wallet, publisher, docs, status |
+| `lib/` | `data.ts` (fixtures), `format.ts` (formatters), `seo.ts` (`SITE_NAME`, `SITE_URL`, `absoluteUrl`, `pageMetadata`), `themes.ts` (theme registry) |
+| `public/` | Published static files: `AGENTS.md` (served at `/AGENTS.md`), `llms.txt` (served at `/llms.txt`), `deposit-qr.svg`. The `AGENTS.md` here is the agent brief for visitors, not this internal contract |
+
+Spec docs, and which wins:
+
+| Doc | Owns |
+|---|---|
+| `THEME_SPEC.md` | Palettes, token names, theme registry, switcher. Wins on any colour or theme conflict. |
+| `CONSOLE_SPEC.md` | Shell, layout, radii, type scale, component primitives. Wins over `AGENT_CONTRACT.md` on layout. |
+| `AGENT_CONTRACT.md` | Shared imports, prop signatures, data exports, global classes, copy rules, a11y rules |
+| `DESIGN.md` | Original brief and dials. Historical context only. |
+
+Conflict order: `THEME_SPEC.md` > `CONSOLE_SPEC.md` > `AGENT_CONTRACT.md` > `README.md`/`DESIGN.md`.
+
+## 5. Routes
+
+`app/sitemap.ts` declares 17 public routes. The build prerenders 23 routes: those 17, the five
+metadata routes (`sitemap.xml`, `robots.txt`, `icon.svg`, `opengraph-image`, `twitter-image`), and
+`/_not-found`, which is deliberately outside the sitemap.
+
+| Route | Shell | What it is |
+|---|---|---|
+| `/` | site header/footer | Landing: 3D warp hero, live routing console, architecture bento, credits estimator, FAQ |
+| `/dashboard` | console | Overview: KPIs, throughput chart, active combos, live trace table |
+| `/models` | console | Orderbook: search, category filters, sort, list-price toggle, model inspector |
+| `/playground` | console | Arena: single, side-by-side and combo modes with simulated streaming |
+| `/combos` | console (via `CombosStudio`) | Studio: fallback chain editor, blended rate, routing and caching policy |
+| `/keys` | console | API keys: generate, rotate, revoke, spend caps, rate limits |
+| `/logs` | console | Request traces: filters, CSV export, timing waterfall, settlement breakdown |
+| `/wallet` | console (via `WalletView`) | Credits wallet: amount and rail selection, token yield, deposit simulation, ledger |
+| `/publisher` | console (via `PublisherView`) | Publisher console: earnings, payout settings, capacity nodes |
+| `/auth` | standalone (logo + `ThemeSwitcher`) | Split sign in / sign up with validated form and simulated OAuth |
+| `/docs` | site header/footer | Docs: quickstart, three API surfaces, coding agent setup, live code panel |
+| `/status` | site header/footer | Edge topology, 90-day uptime, pool health, zero-retention attestation |
+| `/about` | site header/footer | Product definition, routing mechanics, publisher model, retention stance |
+| `/contact` | site header/footer | Support, security disclosure and press addresses |
+| `/terms` | site header/footer | Legal copy for prepaid, per-token billing |
+| `/privacy` | site header/footer | Privacy policy and retention windows |
+| `/refund-policy` | site header/footer | Refund policy for prepaid credits |
+| `sitemap.xml` | metadata route | `app/sitemap.ts` |
+| `robots.txt` | metadata route | `app/robots.ts`, points at the sitemap |
+| `icon.svg` | metadata route | `app/icon.svg` favicon |
+| `opengraph-image` | metadata route | `app/opengraph-image.tsx`, 1200x630 PNG |
+| `twitter-image` | metadata route | `app/twitter-image.tsx`, re-exports the OG image |
+| `/_not-found` | standalone | 404 with routes back into the product (`app/not-found.tsx`) |
+
+## 6. Design system rules
+
+Non-negotiable. Each one is enforced by `THEME_SPEC.md`, `CONSOLE_SPEC.md`, or `app/globals.css`.
+
+- **Tokens only.** Every visual value comes from a CSS custom property declared on `:root` and
+  overridden per `[data-theme="<id>"]` in `app/globals.css`. Never write a raw hex, rgb, or hsl in
+  page CSS or modules. Use `--accent-text` for accent-coloured text and `--accent-ink` only for ink
+  printed on `--accent-primary`.
+- **Five themes.** `daylight` (default, light), `archival` (light), `graphite`, `quant`,
+  `sovereign` (dark). Storage key `cortexgate_theme`; the legacy `cg-theme` key is retired and must
+  not reappear. `<html>` carries both `data-theme` and `data-scheme`; the inline bootstrap script in
+  `app/layout.tsx` sets them before first paint and defaults to `daylight`.
+- **Type.** Inter (`--font-sans`) for UI and headings. JetBrains Mono (`--font-mono` /
+  `--font-code`) for every number, id, price, hash, and timestamp, with `tabular-nums`. Never set a
+  heading in mono.
+- **Zero radius everywhere.** `--radius-card`, `--radius-inner`, `--radius-control`, `--radius-tag`,
+  `--radius-pill` are all `0`; no component sets `border-radius`. No pills, no rounded chips.
+- **One interactive accent, four status families.** `ok`, `info`, `warn`, `err` each have `-ink`,
+  `-bg`, `-border`. Status colour is never a CTA and the accent is never a status. No solid white
+  or solid black status chips.
+- **One `h1` per page**, unique `metadata` title per route, landmarks and a skip link.
+- **Three documented WCAG deviations** in `THEME_SPEC.md` are the only allowed palette departures:
+  adjusted `--ink-muted` per theme, graphite `--accent-ink` (dark ink instead of white), and dark
+  status `-bg` values pre-composited over their surface. Do not "fix" them and do not add others.
+- **No scroll-reveal effects, no entrance animations, no glow.** One cinematic moment (the hero);
+  theme switches transition colour only, and `prefers-reduced-motion` removes it.
+
+## 7. Component and data API
+
+Full signatures, prop names, and global class names: `AGENT_CONTRACT.md`. Do not modify foundation
+files (`components/console`, `components/site`, `components/hero`, `components/ui`, `lib/`).
+
+| Export | Module | Role |
+|---|---|---|
+| `ConsoleShell` (default) | `components/console/ConsoleShell` | Console page frame: sidebar, topbar, `main#main` |
+| `SiteHeader`, `SiteFooter` | `components/site/*` | Public page frame |
+| `HeroStage` | `components/hero/HeroStage` | 100svh Three.js hero, children in lower third |
+| `Logo`, `ThemeSwitcher` | `components/brand`, `components/ui` | Brand mark; theme popover |
+| `Tabs`, `Toggle`, `CopyButton`, `Modal`, `Drawer`, `InlineNotice` | `components/ui/*` | Primitives |
+| `StatusChip`, `SpendBar`, `CodeBlock`, `SearchDialog` | `components/ui/*` | Status tag, cap bar, highlighted code, command palette |
+| `Sparkline`, `AreaChart`, `BarChart` | `components/ui/charts/*` | Charts fed from `lib/data.ts` series |
+| `RouteIcon`, `KeyIcon`, `LedgerIcon`, `ShieldIcon`, `GlobeIcon`, `TerminalIcon`, `LayersIcon`, `CopyIcon`, `SearchIcon`, `SunIcon`, `MoonIcon`, `CloseIcon`, `MenuIcon`, `CheckIcon`, `ChevronDownIcon`, `PauseIcon`, `PlayIcon`, `RefreshIcon`, `WalletIcon`, `GaugeIcon`, `LockIcon`, `ServerIcon`, `CodeIcon` | `components/ui/icons` | Icons |
+| `usd`, `compactTokens`, `ms`, `pct`, `shortHash`, `classNames` | `lib/format` | Formatters, always preferred over inline math |
+| `pageMetadata`, `absoluteUrl`, `SITE_NAME`, `SITE_URL` | `lib/seo` | Route metadata and absolute URLs |
+
+`lib/data.ts` value exports: `models`, `modelById`, `avgDiscountPct`, `providers`,
+`totalPoolNodes`, `combos`, `traces`, `balanceUsd`, `starterGrantUsd`, `monthlyPlanUsd`,
+`spend30dUsd`, `savedLifetimeUsd`, `savedLifetimePct`, `claudeTokensUnlocked`, `ledger`, `nodes`,
+`publisherKpi`, `pops`, `edgeBadge`, `statusHeadline`, `statusRegions`, `policyRows`,
+`traceWaterfall`, `keyRows`, `keysSpendTotal`, `docsNav`, `docsSurfaces`, `playgroundPresets`,
+`faqs`, `hourlyLabels`, `tokenSeries`, `revenueSeries`, `latencySeries`, `publisherEarnings`,
+`dashboardKpi`, `catalogModelCount`. It also exports the types `Model`, `Provider`, `Combo`,
+`Trace`, `LedgerRow`, `PublisherNode`, `Pop`, `StatusRegion`, `Faq`, `ApiKeyRow`, `DocsNavGroup`,
+`PlaygroundPreset`, `PolicyRow`, `TraceWaterfall`. Read the file before using a field; never invent
+a parallel fixture when a field exists.
+
+## 8. Adding a page
+
+1. Create `app/<route>/page.tsx` with `export const metadata = seo.pageMetadata({...})` and exactly
+   one `<h1>`.
+2. Add `app/<route>/<name>.module.css` next to it. Tokens only, no raw colours. Never edit
+   `app/globals.css`.
+3. Console route: wrap content in `ConsoleShell` with `active="/<route>"`; feature components may
+   own the shell. Public route: `SiteHeader` plus `SiteFooter`. Do not render a second header.
+4. Take data from `lib/data.ts` and formatting from `lib/format.ts`. Derived numbers are computed in
+   the page, not added to the fixture file.
+5. Add the route to the `routes` array in `app/sitemap.ts` with a `changeFrequency` and priority.
+6. Keep `"use client"` only on components that need state or effects.
+
+## 9. Verification gates
+
+| Gate | Pass condition |
+|---|---|
+| `npm run typecheck` | Exit 0, no errors |
+| `npm run build` | Exit 0, every route reported static |
+| Browser check | Load the changed route at 1440, 1024, 768, 390; check both a light and a dark theme; keyboard focus, Escape on overlays, no horizontal overflow at 390 |
+
+Do not report a change as done on the strength of reading the code.
+
+## 10. Known drift
+
+`CONSOLE_SPEC.md` section 1 still lists two themes (`daylight`, `graphite`), the `cg-theme` storage
+key, and its own hex token tables. That section is stale. `THEME_SPEC.md` owns palettes and theme
+ids and wins; the live token layer is `app/globals.css`. Do not copy section 1 of
+`CONSOLE_SPEC.md` into anything. `AGENT_CONTRACT.md` also still says "Daylight and Graphite themes
+both work"; all five themes work.
+
+## 11. Memory policy
+
+Findings for future agents go in markdown files in this folder. There is no knowledge graph, no
+Neo4j, no MCP memory server, and Docker is not part of this workflow. Do not write to, query, or
+reference any such system.

@@ -1,0 +1,204 @@
+# CortexGate
+
+Pay-as-you-go multi-LLM gateway and pooled inference marketplace, built as a Next.js 16 App Router
+site. Every metric, rate, balance, key and trace is a typed fixture in `lib/data.ts`; every
+interaction is local React state. This is a concept interface, not a billing system: no backend, no
+payment rail, no auth provider, no live model call.
+
+Status: builds green. `npm run typecheck` and `npm run build` both exit 0 and the build prerenders
+23 routes. The app needs nothing on the machine besides Node.
+
+## Run
+
+```bash
+npm install
+npm run dev        # http://localhost:3000
+npm run build      # production build
+npm start          # serve the build
+npm run typecheck  # tsc --noEmit
+```
+
+Node 20+ required. No environment file, database, container or external service is needed.
+`NEXT_PUBLIC_SITE_URL` optionally overrides the canonical origin used for metadata, sitemap and
+absolute links; it defaults to `https://cortexgate.ai`.
+
+## Stack
+
+| Package | Version | Role |
+|---|---|---|
+| `next` | 16.4.6 | App Router, static prerender, metadata routes |
+| `react`, `react-dom` | 19.3.1 | UI and local state |
+| `three` | 0.187.0 | Landing hero only, loaded by dynamic import |
+| `typescript` | 5.9 (`strict`) | Types |
+| `@types/*` | node 24, react 19, three 0.187 | Types |
+
+Styling is CSS Modules over one global token layer in `app/globals.css` (1951 lines) plus
+`app/landing.css` for the long-form landing page. There is no Tailwind, no UI kit, no animation
+library, no icon package and no chart library: charts and icons are hand-built components.
+
+## Routes
+
+The build prerenders 23 routes: 17 sitemap pages, 5 metadata routes, and `/_not-found`.
+
+| Route | Shell | What it is |
+|---|---|---|
+| `/` | site header/footer | Landing: 3D warp hero, routing console, architecture bento, credits estimator, FAQ |
+| `/dashboard` | console | Overview: KPIs, throughput chart, active combos, live trace table |
+| `/models` | console | Orderbook: search, category filters, sort, list-price toggle, model inspector |
+| `/playground` | console | Arena: single, side-by-side and combo modes with simulated streaming |
+| `/combos` | console | Studio: editable fallback chain, blended rate, routing and caching policy |
+| `/keys` | console | API keys: generate, rotate, revoke, spend caps, rate limits |
+| `/logs` | console | Request traces: filters, CSV export, timing waterfall, settlement breakdown |
+| `/wallet` | console | Credits wallet: amount and rail selection, token yield, deposit simulation, ledger |
+| `/publisher` | console | Publisher console: earnings, payout settings, capacity nodes |
+| `/docs` | site header/footer | Documentation: quickstart, three API surfaces, coding agent setup, live code panel |
+| `/status` | site header/footer | Edge topology, 90-day uptime, pool health, zero-retention attestation |
+| `/auth` | standalone | Split sign in / sign up with validated form and simulated OAuth |
+| `/about` | site header/footer | Product definition, routing mechanics, publisher model, retention stance |
+| `/contact` | site header/footer | Support, security disclosure and press addresses |
+| `/terms` | site header/footer | Terms for prepaid, per-token billing |
+| `/privacy` | site header/footer | Privacy policy and retention windows |
+| `/refund-policy` | site header/footer | Refund policy for prepaid credits |
+| `/sitemap.xml` | metadata route | `app/sitemap.ts`, 17 entries, priorities and change frequencies |
+| `/robots.txt` | metadata route | `app/robots.ts`, allows all, points at the sitemap |
+| `/icon.svg` | metadata route | Favicon; `/favicon.ico` is rewritten to it in `next.config.ts` |
+| `/opengraph-image` | metadata route | `app/opengraph-image.tsx`, 1200x630 |
+| `/twitter-image` | metadata route | `app/twitter-image.tsx`, re-exports the OG image |
+| `/_not-found` | standalone | 404 with routes back into the product, deliberately outside the sitemap |
+
+## Structure
+
+```
+app/                     one folder per route: page.tsx + co-located *.module.css
+  globals.css            the token layer and every global class
+  landing.css            landing-page long form
+  layout.tsx             fonts, theme bootstrap script, skip link
+  not-found.tsx  icon.svg  robots.ts  sitemap.ts  opengraph-image.tsx  twitter-image.tsx
+components/
+  brand/                 Logo
+  site/                  SiteHeader, SiteFooter (public routes)
+  console/               ConsoleShell: sidebar, topbar, mobile drawer, collapsible rail
+  hero/                  HeroStage wrapper + engine.ts (Three.js, 1821 lines)
+  ui/                    Tabs, Toggle, CopyButton, Modal, Drawer, InlineNotice, StatusChip,
+                         SpendBar, CodeBlock, SearchDialog, ThemeSwitcher, icons.tsx
+  ui/charts/             Sparkline, AreaChart, BarChart
+  auth/ dashboard/ models/ playground/ combos/ keys/ logs/ wallet/ publisher/
+  docs/ status/ landing/  feature components per route
+lib/
+  data.ts                typed fixtures, 1690 lines
+  format.ts              usd, compactTokens, ms, pct, shortHash, classNames
+  seo.ts                 SITE_URL, SITE_NAME, absoluteUrl, pageMetadata
+  themes.ts              the five-theme registry
+public/
+  AGENTS.md              agent brief served at /AGENTS.md
+  llms.txt               agent index served at /llms.txt
+  deposit-qr.svg
+```
+
+## Data
+
+`lib/data.ts` is the single source for every number on the site: 10 models, 9 providers, 3 combos,
+10 request traces, 10 ledger rows, 6 publisher nodes, 6 edge points of presence, 6 status regions,
+5 policy rows and 4 API key rows, plus scalars for balance, 30-day spend, lifetime savings, catalog
+size, pool node count and average discount. Traces carry four statuses (`200 OK`, `CACHE HIT`,
+`FAILOVER`, `BLOCKED`); combos are ordered `PRIMARY` / `FALLBACK 1` / `FALLBACK 2` chains with a
+blended rate and a sticky cache policy.
+
+Derived values are computed in the page from these fixtures, never added as parallel constants.
+`lib/format.ts` owns display formatting so units and precision stay identical across routes.
+
+## Design system
+
+Institutional clearinghouse with five curated themes, driven by one semantic token layer in
+`app/globals.css` and specified in `THEME_SPEC.md`. Components never carry a raw hex value.
+
+| Theme | Scheme | Character | Accent |
+|---|---|---|---|
+| Daylight | light (default) | Corporate standard | Cobalt `#1D4ED8` |
+| Archival Paper | light | Warm editorial ledger | Vermilion `#C23B22` |
+| Graphite | dark | Neutral dark, zero pure black | Precision blue `#3B82F6` |
+| Quant Terminal | dark | Trading desk, warm hardware | Signal amber `#E59A1A` |
+| Sovereign Pine | dark | Pine and brushed brass | Brass `#CFA861` |
+
+`<html>` carries `data-theme` and `data-scheme`. Selection persists in `localStorage` under
+`cortexgate_theme` and is applied by an inline script before first paint, so there is no flash.
+`⌘⇧T` (`Ctrl+Shift+T`) cycles all five. The legacy key `cg-theme` is retired.
+
+Inter for UI, JetBrains Mono for every number, id, price and timestamp. Each theme carries one
+interactive accent plus four telemetry families (`ok`, `info`, `warn`, `err`), so a status colour can
+never be mistaken for a call to action. Corners are square everywhere: the five `--radius-*` tokens
+are declared at `0`, so a stray `border-radius: var(--radius-*)` still lands on a hard corner.
+
+Three WCAG AA deviations from the original brief are deliberate and documented in `THEME_SPEC.md`:
+adjusted `--ink-muted` per theme, a dark `--accent-ink` on Graphite, and pre-composited translucent
+status backgrounds on dark themes. They are the only allowed palette departures.
+
+Dials: ENERGY 2 / RHYTHM 2 / MOTION 2. One cinematic moment (the hero), disciplined product motion
+elsewhere, no scroll-reveal effects.
+
+## Hero
+
+`components/hero/HeroStage.tsx` wraps `components/hero/engine.ts`: a 100svh Three.js canvas behind
+the landing page running the 20-phase Warp Surge sequence, with act labels, phase name, speed readout
+and a segment progress strip. `three` is loaded through a dynamic import so it stays out of the
+initial bundle. Any component can trigger the warp with
+`window.dispatchEvent(new CustomEvent("cg:warp"))`. The engine honours `prefers-reduced-motion`.
+
+## Accessibility
+
+Skip link, one `h1` per route, landmarks on every page, visible focus rings, WAI-ARIA tabs, switch
+semantics on toggles, focus traps in modals and drawers, Escape to close, 44px minimum targets, AA
+contrast in all five themes, and a reduced-motion path that pauses the 3D scene and renders
+playground responses instantly.
+
+## Security headers
+
+`next.config.ts` sets a Content-Security-Policy (`self` only, `unsafe-inline` for the pre-paint theme
+script and Next inline chunks, `frame-ancestors 'none'`), `X-Frame-Options: DENY`,
+`X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`,
+`Permissions-Policy` denying camera, microphone and geolocation, and
+`Cross-Origin-Opener-Policy: same-origin`.
+
+## Simulated behavior
+
+Deposits, OAuth, key rotation, failover tests and playground completions are local simulations,
+labelled as such in context. No request leaves the page.
+
+## Agent-facing files
+
+Two published files exist for automated visitors, distinct from the internal contract:
+
+| URL | File | Purpose |
+|---|---|---|
+| `/AGENTS.md` | `public/AGENTS.md` | Short brief for agents reading the live site: themes, tokens, conventions |
+| `/llms.txt` | `public/llms.txt` | Page index with canonical URLs and a one-line description per route |
+
+## Documentation
+
+| File | Owns |
+|---|---|
+| `THEME_SPEC.md` | Palettes, token names, theme registry, switcher. Wins every colour or theme conflict |
+| `CONSOLE_SPEC.md` | Shell, layout, radii, type scale, component primitives |
+| `AGENT_CONTRACT.md` | Shared imports, prop signatures, data exports, copy and a11y rules |
+| `DESIGN.md` | Original brief and dials. Historical context |
+| `AGENTS.md` | Operating contract for coding agents: stack, routes, rules, gates, conventions |
+| `PROGRESS.md` | Dated build log, verification results, open items |
+
+Known drift: `CONSOLE_SPEC.md` section 1 still lists two themes and the retired `cg-theme` key.
+`THEME_SPEC.md` owns palettes and wins; do not copy that section. `AGENT_CONTRACT.md` also still
+says "Daylight and Graphite" where all five themes work.
+
+## Verification
+
+| Gate | Pass condition | Last result |
+|---|---|---|
+| `npm run typecheck` | exit 0, no errors | 0 |
+| `npm run build` | exit 0, 23 routes prerendered static | 0, 23 routes |
+| Browser sweep | 5 themes x 17 pages x 4 viewports: no overflow, one `h1`, no leaked radius, no console errors | 340 cells, 0 findings |
+| Route smoke | every page and metadata route responds 200, unknown path 404 | pass |
+
+## Not included
+
+No backend, no database, no payment processing, no auth provider, no analytics, no test suite and no
+container dependency. All interaction is local state. The retired knowledge-graph stack is not part
+of this project; see `PROGRESS.md` for that history.

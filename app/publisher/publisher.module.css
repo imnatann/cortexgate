@@ -1,0 +1,716 @@
+/* Publisher console. Tokens only, hairline rules, tabular figures. */
+
+.lede {
+  max-width: 70ch;
+  margin: 0 0 20px;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--fg-secondary);
+}
+
+/* --------------------------------------------------------------------- KPI */
+
+.kpiStrip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin: 0 0 20px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  overflow: hidden;
+}
+
+.kpiCell {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  padding: 16px 20px;
+  border-left: 1px solid var(--border);
+}
+
+.kpiCell:first-child {
+  border-left: 0;
+}
+
+.kpiLabel {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--fg-muted);
+}
+
+.kpiFigure {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin: 0;
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+  color: var(--fg);
+}
+
+.kpiUnit {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--fg-muted);
+}
+
+.kpiDelta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--fg-muted);
+}
+
+.deltaUp {
+  color: var(--success-fg);
+  font-variant-numeric: tabular-nums;
+}
+
+.deltaDown {
+  color: var(--fg-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.deltaTag {
+  padding: 1px 6px;
+  border: 1px solid var(--border);
+  background: var(--warn-bg);
+  color: var(--warn-fg);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.kpiAction {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  margin-top: 2px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent-text);
+  font-size: 12px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+}
+
+.kpiAction:hover {
+  color: var(--accent-text-hover);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.kpiAction:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+@media (max-width: 900px) {
+  .kpiStrip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .kpiCell:nth-child(3) {
+    border-left: 0;
+    border-top: 1px solid var(--border);
+  }
+  .kpiCell:nth-child(4) {
+    border-top: 1px solid var(--border);
+  }
+}
+
+@media (max-width: 520px) {
+  .kpiStrip {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .kpiCell {
+    border-left: 0;
+  }
+  .kpiCell + .kpiCell {
+    border-top: 1px solid var(--border);
+  }
+  .kpiCell {
+    padding: 14px 16px;
+  }
+}
+
+/* ---------------------------------------------------------------- split panel */
+
+.splitPanel {
+  display: grid;
+  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+  margin-bottom: 20px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  overflow: hidden;
+}
+
+.earningsPanel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+  padding: 20px;
+}
+
+.payoutPanel {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border-left: 1px solid var(--border);
+}
+
+@media (max-width: 1100px) {
+  .splitPanel {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .payoutPanel {
+    border-left: 0;
+    border-top: 1px solid var(--border);
+  }
+}
+
+.chartHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.chartHead > div {
+  min-width: 0;
+}
+
+.cardTitle {
+  margin: 0 0 4px;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--fg);
+}
+
+.cardSub {
+  margin: 0;
+  max-width: 54ch;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--fg-muted);
+}
+
+.chartTotals {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  flex: 0 0 auto;
+}
+
+.totalValue {
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1.1;
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+  color: var(--fg);
+}
+
+.totalLabel {
+  font-size: 12px;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--fg-muted);
+}
+
+.chartFoot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 6px 16px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+
+.footLabel {
+  font-size: 12px;
+  color: var(--fg-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.tokenSeries {
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+
+.seriesLabel {
+  margin: 0 0 4px;
+  font-size: 12px;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--fg-muted);
+}
+
+/* ---------------------------------------------------------------- payouts */
+
+.panelHead {
+  padding: 20px 20px 0;
+}
+
+.payoutBody {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 16px 20px 20px;
+}
+
+.payoutFoot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  margin-top: auto;
+  padding: 14px 20px;
+  border-top: 1px solid var(--border);
+  background: var(--bg-subtle);
+}
+
+.payoutNotice {
+  padding: 0 20px 16px;
+}
+
+.walletRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.walletInput {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 12px;
+}
+
+.inputInvalid {
+  border-color: var(--danger-fg);
+}
+
+.inputInvalid:focus {
+  border-color: var(--danger-fg);
+}
+
+.fieldHint {
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--fg-muted);
+}
+
+.fieldError {
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--danger-fg);
+}
+
+.optionFieldset {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.optionLegend {
+  padding: 0;
+  margin-bottom: 8px;
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--fg-muted);
+}
+
+.segmented {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--border);
+  background: var(--surface-sunken);
+}
+
+.segment {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 34px;
+  padding: 0 8px;
+  cursor: pointer;
+  transition:
+    background-color var(--dur-1) var(--ease),
+    color var(--dur-1) var(--ease);
+}
+
+.segment:hover {
+  background: var(--surface-hover);
+}
+
+.segment[data-checked="true"] {
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+}
+
+.segmentInput {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.segmentInput:focus-visible + .segmentLabel {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.segmentLabel {
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.3;
+  color: var(--fg-secondary);
+  white-space: nowrap;
+}
+
+.segment[data-checked="true"] .segmentLabel {
+  color: var(--fg);
+}
+
+.optionDetail {
+  margin: 8px 0 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--fg-muted);
+}
+
+.floorRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.floorInput {
+  max-width: 110px;
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.floorUnit {
+  font-size: 12px;
+  color: var(--fg-muted);
+}
+
+.saveHint {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--fg-muted);
+  min-width: 0;
+}
+
+/* ------------------------------------------------------------------- nodes */
+
+.nodeCard {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+  padding: 20px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.nodeHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.nodeHead > div {
+  min-width: 0;
+}
+
+.nodeFilter {
+  flex: 1 1 240px;
+  max-width: 320px;
+}
+
+.tableWrap {
+}
+
+.nodeTable {
+  min-width: 900px;
+}
+
+.nodeTable tbody td {
+  height: 44px;
+  padding: 8px 14px;
+  font-size: 13px;
+}
+
+.nodeTable tbody td:first-child {
+  padding-left: 20px;
+}
+
+.nodeTable tbody td:last-child {
+  padding-top: 0;
+  padding-bottom: 0;
+  padding-right: 20px;
+}
+
+.nodeTable thead th:first-child {
+  padding-left: 20px;
+}
+
+.nodeTable thead th:last-child {
+  padding-right: 20px;
+}
+
+.nodeTable thead th {
+  font-size: 12px;
+  letter-spacing: 0.05em;
+  background: var(--surface-sunken);
+}
+
+.nodeTable tbody tr[data-paused="true"] {
+  background: var(--bg-subtle);
+}
+
+.nodeTable tbody tr[data-paused="true"] .alias,
+.nodeTable tbody tr[data-paused="true"] .models,
+.nodeTable tbody tr[data-paused="true"] .rate,
+.nodeTable tbody tr[data-paused="true"] .earned,
+.nodeTable tbody tr[data-paused="true"] .healthValue {
+  color: var(--fg-muted);
+}
+
+.nodeTable tbody tr:hover,
+.nodeTable tbody tr[data-paused="true"]:hover {
+  background: var(--surface-hover);
+}
+
+.aliasCell {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.alias {
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 12.5px;
+  color: var(--fg);
+  white-space: nowrap;
+}
+
+.regionTag {
+  padding: 0 5px;
+  border: 1px solid var(--border);
+  background: var(--surface-sunken);
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--fg-secondary);
+  white-space: nowrap;
+}
+
+.models {
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 12px;
+  color: var(--fg-secondary);
+  white-space: nowrap;
+}
+
+.rate {
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 12.5px;
+  color: var(--fg);
+  white-space: nowrap;
+}
+
+.earned {
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--success-fg);
+  white-space: nowrap;
+}
+
+.healthCell {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.healthTrack {
+  position: relative;
+  display: block;
+  flex: 0 0 64px;
+  width: 64px;
+  height: 4px;
+  background: var(--border);
+  overflow: hidden;
+}
+
+.healthFill {
+  display: block;
+  height: 100%;
+  background: var(--success-fg);
+}
+
+.healthCell[data-tone="warn"] .healthFill {
+  background: var(--warn-fg);
+}
+
+.healthValue {
+  flex: 0 0 auto;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--fg-secondary);
+  white-space: nowrap;
+}
+
+.switch {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 44px;
+  cursor: pointer;
+}
+
+.switchInput {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.switchTrack {
+  position: relative;
+  display: block;
+  width: 30px;
+  height: 16px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface-sunken);
+  transition:
+    background-color var(--dur-1) var(--ease),
+    border-color var(--dur-1) var(--ease);
+}
+
+.switchTrack::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 10px;
+  height: 10px;
+  background: var(--fg-muted);
+  transition:
+    transform var(--dur-1) var(--ease),
+    background-color var(--dur-1) var(--ease);
+}
+
+.switchInput:checked + .switchTrack {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.switchInput:checked + .switchTrack::after {
+  background: var(--accent-fg);
+  transform: translateX(14px);
+}
+
+.switchInput:focus-visible + .switchTrack {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.switch:hover .switchTrack {
+  border-color: var(--fg-muted);
+}
+
+.emptyState {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 26px 18px;
+  border: 1px dashed var(--border-strong);
+}
+
+.emptyTitle {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--fg);
+}
+
+.emptyBody {
+  margin: 0 0 6px;
+  max-width: 52ch;
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--fg-muted);
+}
+
+.nodeFoot {
+  min-width: 0;
+}
+
+@media (max-width: 640px) {
+  .segment {
+    min-height: 44px;
+  }
+  .chartTotals {
+    align-items: flex-start;
+  }
+  .nodeFilter {
+    max-width: none;
+  }
+  .nodeCard,
+  .earningsPanel,
+  .panelHead,
+  .payoutBody,
+  .payoutFoot {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+  .walletRow {
+    flex-wrap: wrap;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .segment,
+  .switchTrack,
+  .switchTrack::after {
+    transition: none;
+  }
+}

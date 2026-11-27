@@ -1,0 +1,259 @@
+/* Chart surface. Paint comes from the data-viz token layer so all five themes
+   resolve without theme-conditional rules. No shadows or glow on geometry. */
+
+.chart {
+  position: relative;
+  width: 100%;
+  display: block;
+}
+
+.svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+  touch-action: pan-y;
+}
+
+.svg:focus {
+  outline: none;
+}
+
+.svg:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 3px;
+}
+
+.grid line {
+  stroke: var(--chart-grid);
+  stroke-width: 1;
+  stroke-dasharray: 2 4;
+  opacity: 0.9;
+  shape-rendering: crispEdges;
+}
+
+.baseline {
+  stroke: var(--chart-grid);
+  stroke-width: 1;
+  shape-rendering: crispEdges;
+}
+
+.axisText {
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 12px;
+  letter-spacing: 0.03em;
+  fill: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.axisTextRight {
+  text-anchor: end;
+}
+
+.axisTextCenter {
+  text-anchor: middle;
+}
+
+.line {
+  fill: none;
+  stroke: var(--chart-line-primary);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.lineMuted {
+  stroke: var(--chart-line-secondary);
+  stroke-width: 1.25;
+  stroke-dasharray: 4 4;
+}
+
+.area {
+  stroke: none;
+}
+
+.sparkLine {
+  fill: none;
+  stroke: var(--chart-line-primary);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.endDotRing {
+  fill: none;
+  stroke: var(--bg-surface);
+}
+
+.endDot {
+  fill: none;
+  stroke: var(--chart-line-primary);
+}
+
+.hoverRule {
+  stroke: var(--border-strong);
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+  vector-effect: non-scaling-stroke;
+}
+
+.hoverDot {
+  fill: var(--bg-surface);
+  stroke: var(--chart-line-primary);
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
+}
+
+.hoverDotMuted {
+  fill: var(--bg-surface);
+  stroke: var(--chart-line-secondary);
+}
+
+.readout {
+  position: absolute;
+  top: 0;
+  z-index: 2;
+  min-width: 152px;
+  padding: 7px 9px;
+  border: 1px solid var(--border-default);
+  background: var(--bg-elevated);
+  color: var(--ink-primary);
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 12px;
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+  box-shadow: var(--shadow-pop);
+}
+
+.readoutLabel {
+  display: block;
+  margin-bottom: 2px;
+  color: var(--ink-muted);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  font-size: 12px;
+}
+
+.readoutRow {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  white-space: nowrap;
+}
+
+.readoutRow strong {
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.readoutName {
+  color: var(--ink-secondary);
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  margin-top: 10px;
+}
+
+.legendItem {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+}
+
+.swatch {
+  width: 14px;
+  height: 0;
+  border-top: 2px solid var(--chart-line-primary);
+}
+
+.swatchMuted {
+  border-top: 2px dashed var(--chart-line-secondary);
+}
+
+.empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px dashed var(--border-default);
+  color: var(--ink-muted);
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.bar {
+  fill: var(--chart-line-secondary);
+  opacity: 0.45;
+}
+
+.barActive {
+  fill: var(--chart-line-primary);
+  opacity: 1;
+}
+
+.barTrack {
+  fill: var(--ink-primary);
+  opacity: 0.05;
+}
+
+.barLabel {
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 12px;
+  fill: var(--ink-muted);
+  letter-spacing: 0.03em;
+  font-variant-numeric: tabular-nums;
+}
+
+.visuallyHidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.barTable {
+  width: 100%;
+  border-collapse: collapse;
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.barTable th,
+.barTable td {
+  text-align: left;
+  padding: 2px 8px 2px 0;
+  color: var(--ink-secondary);
+  font-weight: 400;
+}
+
+.barTable td:last-child {
+  text-align: right;
+  color: var(--ink-primary);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .line,
+  .area,
+  .bar {
+    transition: none !important;
+  }
+}

@@ -1,0 +1,27 @@
+# CortexGate
+
+CortexGate is a pay-as-you-go multi-LLM gateway that pools inference capacity behind one [OI], Anthropic and Responses compatible endpoint with per-token billing and no subscription. This site is a concept build: every figure shown is a labelled fixture and deposits, OAuth and completions are simulated.
+
+## Pages
+
+- [CortexGate overview](https://cortexgate.ai/): product overview, endpoint compatibility and per-token pricing
+- [Sign in](https://cortexgate.ai/auth): sign-in and account creation, fully simulated
+- [Dashboard](https://cortexgate.ai/dashboard): usage, spend and latency overview for your account
+- [Models](https://cortexgate.ai/models): available models with per-token pricing and pools
+- [Playground](https://cortexgate.ai/playground): request builder for testing completions against any model
+- [Combos](https://cortexgate.ai/combos): routed fallback chains across models with failover
+- [API keys](https://cortexgate.ai/keys): API key creation, rotation and revocation controls
+- [Request logs](https://cortexgate.ai/logs): request logs with latency and token counts
+- [Wallet](https://cortexgate.ai/wallet): simulated deposits, balance and ledger history
+- [Publisher](https://cortexgate.ai/publisher): supply-side publishing, earnings and revenue share
+- [Documentation](https://cortexgate.ai/docs): API reference and integration guides for every surface
+- [Status](https://cortexgate.ai/status): service status and uptime fixtures for each region
+- [Terms of service](https://cortexgate.ai/terms): terms of service for the concept build
+- [Privacy policy](https://cortexgate.ai/privacy): privacy policy covering retention and record types
+- [Refund policy](https://cortexgate.ai/refund-policy): refund policy for simulated deposits and credits
+- [About](https://cortexgate.ai/about): about the project, its scope and limitations
+- [Contact](https://cortexgate.ai/contact): contact routes for questions and support
+
+## Notes
+
+Every figure on this site is a labelled fixture. Deposits, OAuth and completions are simulated; no live traffic, payments or model inference run behind these pages.

@@ -1,0 +1,382 @@
+"use client";
+
+import { useCallback, useRef, useState, type FormEvent } from "react";
+import ConsoleShell from "@/components/console/ConsoleShell";
+import Modal from "@/components/ui/Modal";
+import ComboList, { type LibraryCombo } from "@/components/combos/ComboList";
+import ChainEditor, {
+  blendRates,
+  type ChainStep,
+  type EditorNotice,
+} from "@/components/combos/ChainEditor";
+import PolicyGrid, {
+  DEFAULT_POLICY,
+  hedgeError,
+  priceError,
+  type PolicyState,
+} from "@/components/combos/PolicyGrid";
+import { combos, modelById, models, type Combo } from "@/lib/data";
+import { ms } from "@/lib/format";
+import styles from "@/app/combos/combos.module.css";
+
+function toLibrary(combo: Combo): LibraryCombo {
+  return {
+    id: combo.id,
+    slug: combo.slug,
+    name: combo.name,
+    status: combo.status,
+    volumePerWeek: combo.volumePerWeek,
+    avgDiscountPct: combo.avgDiscountPct,
+    steps: combo.steps.map((step, index) => ({
+      uid: `${combo.id}-${index}`,
+      modelId: step.modelId,
+      cache: step.cache,
+      trigger: step.trigger,
+    })),
+  };
+}
+
+function slugify(value: string): string {
+  return value
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 32);
+}
+
+const INITIAL_LIBRARY = combos.map(toLibrary);
+
+export default function CombosStudio() {
+  const [library, setLibrary] = useState<LibraryCombo[]>(INITIAL_LIBRARY);
+  const [selectedId, setSelectedId] = useState(INITIAL_LIBRARY[0].id);
+  const [chain, setChain] = useState<ChainStep[]>(INITIAL_LIBRARY[0].steps);
+  const [policy, setPolicy] = useState<PolicyState>(DEFAULT_POLICY);
+  const [savedPolicies, setSavedPolicies] = useState<Record<string, PolicyState>>({});
+  const [notice, setNotice] = useState<EditorNotice | null>(null);
+  const [testResult, setTestResult] = useState<EditorNotice | null>(null);
+  const [modalOpen, setModalOpen] = useState(false);
+  const [newName, setNewName] = useState("");
+  const [newTemplate, setNewTemplate] = useState(INITIAL_LIBRARY[0].id);
+  const [newError, setNewError] = useState<string | null>(null);
+  const extraRef = useRef(0);
+  const closeModal = useCallback(() => setModalOpen(false), []);
+
+  const selected = library.find((combo) => combo.id === selectedId) ?? library[0];
+  const savedPolicy = savedPolicies[selected.id] ?? DEFAULT_POLICY;
+  const priceIssue = priceError(policy.priceCeiling);
+  const hedgeIssue = hedgeError(policy.hedgeMs);
+  const invalid = priceIssue !== null || hedgeIssue !== null;
+
+  const chainDirty =
+    chain.length !== selected.steps.length ||
+    chain.some((step, index) => {
+      const base = selected.steps[index];
+      return (
+        !base ||
+        base.uid !== step.uid ||
+        base.modelId !== step.modelId ||
+        base.cache !== step.cache
+      );
+    });
+  const policyDirty =
+    policy.stickyCache !== savedPolicy.stickyCache ||
+    policy.reasoning !== savedPolicy.reasoning ||
+    policy.priceCeiling !== savedPolicy.priceCeiling ||
+    policy.hedgeMs !== savedPolicy.hedgeMs;
+  const dirty = chainDirty || policyDirty;
+
+  function clearFeedback() {
+    setNotice(null);
+    setTestResult(null);
+  }
+
+  function handleSelect(id: string) {
+    if (id === selectedId) return;
+    const target = library.find((combo) => combo.id === id);
+    if (!target) return;
+    setSelectedId(target.id);
+    setChain(target.steps.map((step) => ({ ...step })));
+    setPolicy({ ...(savedPolicies[target.id] ?? DEFAULT_POLICY) });
+    clearFeedback();
+  }
+
+  function handleModelChange(uid: string, modelId: string) {
+    const model = modelById[modelId];
+    setChain((current) =>
+      current.map((step) =>
+        step.uid === uid
+          ? { ...step, modelId, cache: model?.cache ?? step.cache }
+          : step,
+      ),
+    );
+    clearFeedback();
+  }
+
+  function handleMove(uid: string, direction: -1 | 1) {
+    setChain((current) => {
+      const index = current.findIndex((step) => step.uid === uid);
+      const target = index + direction;
+      if (index < 0 || target < 0 || target >= current.length) return current;
+      const next = [...current];
+      const moved = next[index];
+      next.splice(index, 1);
+      next.splice(target, 0, moved);
+      return next;
+    });
+    clearFeedback();
+  }
+
+  function handleRemove(uid: string) {
+    setChain((current) =>
+      current.length <= 1 ? current : current.filter((step) => step.uid !== uid),
+    );
+    clearFeedback();
+  }
+
+  function handleAdd() {
+    const used = new Set(chain.map((step) => step.modelId));
+    const nextModel = models.find((model) => !used.has(model.id));
+    if (!nextModel) return;
+    extraRef.current += 1;
+    const uid = `extra-${extraRef.current}`;
+    setChain((current) => [
+      ...current,
+      {
+        uid,
+        modelId: nextModel.id,
+        cache: nextModel.cache,
+        trigger:
+          chain.length < 2
+            ? "On 429, 5xx, or TTFT over 1,200ms"
+            : "On timeout or provider outage",
+      },
+    ]);
+    clearFeedback();
+  }
+
+  function handlePolicyChange(patch: Partial<PolicyState>) {
+    setPolicy((current) => ({ ...current, ...patch }));
+    clearFeedback();
+  }
+
+  function handleSave() {
+    if (invalid) return;
+    const discount = blendRates(chain).discount;
+    const snapshot = chain.map((step) => ({ ...step }));
+    setLibrary((current) =>
+      current.map((combo) =>
+        combo.id === selected.id
+          ? { ...combo, steps: snapshot, avgDiscountPct: discount }
+          : combo,
+      ),
+    );
+    setSavedPolicies((current) => ({ ...current, [selected.id]: { ...policy } }));
+    setNotice({
+      tone: "success",
+      title: "Changes saved",
+      body: "Combo saved to this workspace.",
+    });
+    setTestResult(null);
+  }
+
+  function handleDiscard() {
+    setChain(selected.steps.map((step) => ({ ...step })));
+    setPolicy({ ...savedPolicy });
+    setNotice({
+      tone: "info",
+      title: "Reverted to the saved combo",
+      body: "The draft chain and policy were replaced by the last saved version.",
+    });
+    setTestResult(null);
+  }
+
+  function handleTestFailover() {
+    setNotice(null);
+    const primary = chain[0];
+    const primaryModel = primary ? modelById[primary.modelId] : undefined;
+    if (chain.length < 2) {
+      setTestResult({
+        tone: "warn",
+        title: "Single-step chain has no fallback",
+        body: "A primary outage would fail the request. Add a fallback model to arm failover.",
+      });
+      return;
+    }
+    const fallback = modelById[chain[1].modelId];
+    setTestResult({
+      tone: "success",
+      title: `Primary ${primaryModel?.name ?? "model"} answered in ${ms(primaryModel?.ttftMs ?? 0)}`,
+      body: `Failover to ${fallback?.name ?? "the next step"} stays armed.`,
+    });
+  }
+
+  function openModal() {
+    setNewName("");
+    setNewTemplate(selected.id);
+    setNewError(null);
+    setModalOpen(true);
+  }
+
+  function handleCreate(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const name = newName.trim();
+    if (name.length < 2) {
+      setNewError("Enter a combo name with at least 2 characters.");
+      return;
+    }
+    const slugPart = slugify(name);
+    if (!slugPart) {
+      setNewError("Use at least one letter or number in the name.");
+      return;
+    }
+    const slug = `combo/${slugPart}`;
+    if (library.some((combo) => combo.slug === slug)) {
+      setNewError("That alias is already in use. Pick another name.");
+      return;
+    }
+
+    const template = library.find((combo) => combo.id === newTemplate) ?? selected;
+    const id = slugPart;
+    const steps: ChainStep[] = template.steps.map((step, index) => ({
+      ...step,
+      uid: `${id}-${index}`,
+    }));
+    const templatePolicy = { ...(savedPolicies[template.id] ?? DEFAULT_POLICY) };
+    const entry: LibraryCombo = {
+      id,
+      slug,
+      name,
+      status: "active",
+      volumePerWeek: 0,
+      avgDiscountPct: blendRates(steps).discount,
+      steps,
+    };
+
+    setLibrary((current) => [...current, entry]);
+    setSavedPolicies((current) => ({ ...current, [id]: templatePolicy }));
+    setSelectedId(id);
+    setChain(steps.map((step) => ({ ...step })));
+    setPolicy({ ...templatePolicy });
+    setNotice({
+      tone: "info",
+      title: "Combo created",
+      body: "Combo active in this workspace.",
+    });
+    setTestResult(null);
+    setModalOpen(false);
+  }
+
+  return (
+    <ConsoleShell
+      active="/combos"
+      title="Combos Studio"
+      eyebrow="Server-side routing bundles"
+      actions={
+        <button type="button" className="btn btn-solid" onClick={openModal}>
+          + New combo
+        </button>
+      }
+    >
+      <p className={styles.pageLede}>
+        Bundle multiple pooled models behind one alias with deterministic failover, sticky prompt
+        caching, and per-route budget caps.
+      </p>
+
+      <div className={styles.studio}>
+        <div className={styles.listCol}>
+          <ComboList combos={library} selectedId={selected.id} onSelect={handleSelect} />
+        </div>
+        <div className={styles.detail}>
+          <ChainEditor
+            slug={selected.slug}
+            steps={chain}
+            dirty={dirty}
+            invalid={invalid}
+            notice={notice}
+            testResult={testResult}
+            onModelChange={handleModelChange}
+            onMove={handleMove}
+            onRemove={handleRemove}
+            onAdd={handleAdd}
+            onSave={handleSave}
+            onDiscard={handleDiscard}
+            onTestFailover={handleTestFailover}
+          />
+          <PolicyGrid slug={selected.slug} policy={policy} onChange={handlePolicyChange} />
+        </div>
+      </div>
+
+      <Modal
+        open={modalOpen}
+        onClose={closeModal}
+        title="New combo"
+        footer={
+          <>
+            <button type="button" className="btn btn-ghost" onClick={closeModal}>
+              Cancel
+            </button>
+            <button type="submit" form="new-combo-form" className="btn btn-solid">
+              Create combo
+            </button>
+          </>
+        }
+      >
+        <form id="new-combo-form" className={styles.modalForm} onSubmit={handleCreate}>
+          <div className="field">
+            <label htmlFor="combo-name">Combo name</label>
+            <input
+              id="combo-name"
+              className="input"
+              type="text"
+              value={newName}
+              onChange={(event) => {
+                setNewName(event.currentTarget.value);
+                setNewError(null);
+              }}
+              placeholder="Latency Shield"
+              autoComplete="off"
+              maxLength={40}
+            />
+            <p className="field-hint">A readable label for the studio list.</p>
+          </div>
+
+          <div className="field">
+            <label htmlFor="combo-template">Start from</label>
+            <select
+              id="combo-template"
+              className="select"
+              value={newTemplate}
+              onChange={(event) => {
+                setNewTemplate(event.currentTarget.value);
+                setNewError(null);
+              }}
+            >
+              {library.map((combo) => (
+                <option key={combo.id} value={combo.id}>
+                  {combo.name} ({combo.steps.length} steps)
+                </option>
+              ))}
+            </select>
+            <p className="field-hint">
+              The template copies the saved chain and policy of an existing combo.
+            </p>
+          </div>
+
+          <div className={styles.aliasPreview}>
+            <span className={styles.aliasPreviewLabel}>Alias</span>
+            <span className={styles.aliasPreviewValue}>
+              {newName.trim() ? `combo/${slugify(newName)}` : "combo/"}
+            </span>
+          </div>
+
+          {newError ? (
+            <p className={styles.formError} role="alert">
+              {newError}
+            </p>
+          ) : null}
+        </form>
+      </Modal>
+    </ConsoleShell>
+  );
+}

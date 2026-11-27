@@ -1,0 +1,88 @@
+/* About: document layout, prose measure capped at 68ch. */
+
+.doc {
+  max-width: 72ch;
+  margin-inline: auto;
+}
+
+.block {
+  display: grid;
+  gap: var(--s3);
+  padding-block: var(--s5);
+  border-bottom: 1px solid var(--border);
+}
+
+.block:last-of-type {
+  border-bottom: 0;
+}
+
+.prose {
+  color: var(--fg-secondary);
+  font-size: 13px;
+  line-height: 1.72;
+  text-wrap: pretty;
+}
+
+.steps strong {
+  color: var(--fg);
+  font-weight: 600;
+}
+
+.steps {
+  display: grid;
+  gap: var(--s3);
+  counter-reset: step;
+}
+
+.steps li {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  gap: var(--s2);
+  color: var(--fg-secondary);
+  font-size: 13px;
+  line-height: 1.72;
+}
+
+.steps li::before {
+  counter-increment: step;
+  content: counter(step, decimal-leading-zero);
+  color: var(--fg-muted);
+  font-family: var(--font-code);
+  font-size: 12px;
+  line-height: 1.86;
+}
+
+.list {
+  display: grid;
+  gap: 8px;
+}
+
+.list li {
+  position: relative;
+  padding-inline-start: 14px;
+  color: var(--fg-secondary);
+  font-size: 13px;
+  line-height: 1.7;
+}
+
+.list li::before {
+  content: "";
+  position: absolute;
+  inset-block-start: 0.66em;
+  inset-inline-start: 0;
+  width: 5px;
+  height: 1px;
+  background: var(--border-strong);
+}
+
+.list strong {
+  color: var(--fg);
+  font-weight: 600;
+}
+
+.foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s3);
+  padding-block: var(--s5) clamp(48px, 6vw, 80px);
+}
