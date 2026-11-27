@@ -89,6 +89,8 @@ interface ConsoleShellProps {
   breadcrumb?: string;
   actions?: ReactNode;
   variant?: "default" | "workspace";
+  /** Ledger-derived balance for pages that own it; defaults to the fixture. */
+  balance?: number;
   children: ReactNode;
 }
 
@@ -99,6 +101,7 @@ export default function ConsoleShell({
   breadcrumb,
   actions,
   variant = "default",
+  balance = balanceUsd,
   children,
 }: ConsoleShellProps) {
   const pathname = usePathname();
@@ -274,7 +277,7 @@ export default function ConsoleShell({
 
         <div className="cg-shell__balance">
           <span className="cg-shell__balanceValue" title="Pay-as-you-go balance">
-            {usd(balanceUsd)}
+            {usd(balance)}
           </span>
           <Link className="cg-shell__topup" href="/wallet" aria-label="Top up credits">
             <span aria-hidden="true">+</span>

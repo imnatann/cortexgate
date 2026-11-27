@@ -1,10 +1,10 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import StatusChip from "@/components/ui/StatusChip";
 import { PauseIcon, PlayIcon } from "@/components/ui/icons";
-import { modelById, traces, type Trace, type TraceStatus } from "@/lib/data";
+import type { Model, Trace, TraceStatus } from "@/lib/data";
 import { ms, usd } from "@/lib/format";
 import TraceDrawer from "./TraceDrawer";
 import styles from "@/app/dashboard/dashboard.module.css";
@@ -46,9 +46,10 @@ function clockTime(date: Date): string {
 }
 
 /** Deterministic row: same step always yields the same tokens and cost. */
-function buildTrace(step: number, date: Date): Trace {
+function buildTrace(step: number, date: Date, modelById: Record<string, Model>): Trace | null {
   const source = SOURCES[step % SOURCES.length];
   const model = modelById[source.modelId];
+  if (!model) return null;
   const tokensIn = 480 + ((step * 613) % 6200);
   const tokensOut = 120 + ((step * 347) % 3200);
   const status: TraceStatus =
@@ -80,7 +81,11 @@ function grouped(value: number): string {
   return String(value).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
 }
 
-export default function TraceTable() {
+export default function TraceTable({ traces, models }: { traces: Trace[]; models: Model[] }) {
+  const modelById = useMemo(
+    () => Object.fromEntries(models.map((model) => [model.id, model])),
+    [models],
+  );
   const [rows, setRows] = useState<Trace[]>(() => traces.slice(0, MAX_ROWS));
   const [live, setLive] = useState(true);
   const [filter, setFilter] = useState<FilterId>("all");
@@ -91,11 +96,12 @@ export default function TraceTable() {
     if (!live) return;
     const timer = window.setInterval(() => {
       stepRef.current += 1;
-      const next = buildTrace(stepRef.current, new Date());
+      const next = buildTrace(stepRef.current, new Date(), modelById);
+      if (!next) return;
       setRows((current) => [next, ...current].slice(0, MAX_ROWS));
     }, TICK_MS);
     return () => window.clearInterval(timer);
-  }, [live]);
+  }, [live, modelById]);
 
   const visible = filter === "all" ? rows : rows.filter((row) => row.status === filter);
   const countFor = (id: FilterId) =>
@@ -205,18 +211,25 @@ export default function TraceTable() {
         </div>
       ) : (
         <div className={styles.emptyState}>
-          <p className={styles.emptyTitle}>No traces match this filter</p>
-          <p className={styles.emptyBody}>
-            Nothing in the current window has status {filter}. Show all traces, or resume the
-            stream and wait for the next row.
+          <p className={styles.emptyTitle}>
+            {rows.length === 0 ? "No traces yet" : "No traces match this filter"}
           </p>
-          <button type="button" className="btn btn-outline" onClick={() => setFilter("all")}>
-            Reset filter
+          <p className={styles.emptyBody}>
+            {rows.length === 0
+              ? "No request traces have been recorded. Resume the stream and wait for the next row."
+              : `Nothing in the current window has status ${filter}. Show all traces, or resume the stream and wait for the next row.`}
+          </p>
+          <button
+            type="button"
+            className="btn btn-outline"
+            onClick={() => (rows.length === 0 ? setLive(true) : setFilter("all"))}
+          >
+            {rows.length === 0 ? "Resume stream" : "Reset filter"}
           </button>
         </div>
       )}
 
-      <TraceDrawer trace={selected} onClose={() => setSelected(null)} />
+      <TraceDrawer trace={selected} modelById={modelById} onClose={() => setSelected(null)} />
     </section>
   );
 }

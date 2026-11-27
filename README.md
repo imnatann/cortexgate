@@ -1,13 +1,13 @@
 # CortexGate
 
 Pay-as-you-go multi-LLM gateway and pooled inference marketplace, built as a Next.js 16 App Router
-site. Every metric, rate, balance, key and trace is a typed fixture in `lib/data.ts` — except the
-model orderbook, which can optionally read from Postgres; every interaction is local React state.
+site. Every metric, rate, balance, key and trace is a typed fixture in `lib/data.ts` — except the six
+server-side routes, which can optionally read Postgres; every interaction is local React state.
 This is a concept interface, not a billing system: no payment rail, no auth provider, no live model
 call.
 
 Status: builds green. `npm run typecheck` and `npm run build` both exit 0 and the build renders
-23 routes (22 prerendered, `/models` dynamic). The app needs nothing on the machine besides Node.
+23 routes (17 prerendered, 6 dynamic). The app needs nothing on the machine besides Node.
 
 ## Run
 
@@ -20,15 +20,16 @@ npm run typecheck  # tsc --noEmit
 ```
 
 Node 20+ required. Nothing else is needed: with no environment file the site runs entirely on the
-fixtures. An optional Neon database can back the model orderbook; see below. `NEXT_PUBLIC_SITE_URL`
+fixtures. An optional Neon database can back the six server-side routes; see below. `NEXT_PUBLIC_SITE_URL`
 optionally overrides the canonical origin used for metadata, sitemap and absolute links; it defaults
 to `https://cortexgate.ai`.
 
 ## Database (optional)
 
-The site runs with zero setup. With no `DATABASE_URL`, the orderbook renders from the `MODELS` and
-`PROVIDERS` fixtures in `lib/data.ts`. A Neon Postgres database can hold the whole console dataset,
-but only that one view reads it today.
+The site runs with zero setup. With no `DATABASE_URL`, all six server-side routes render from the
+fixtures in `lib/data.ts`. A Neon Postgres database can hold the whole console dataset, and six
+routes read it: `/dashboard`, `/logs`, `/models`, `/publisher`, `/status` and `/wallet`. The other
+seventeen routes are fixture-only.
 
 What it stores: eleven tables. `providers` (nine pools) and `models` (ten catalog entries) are the
 model orderbook. `combos` and `combo_steps` are the fallback chains, one step row per position.
@@ -36,13 +37,14 @@ model orderbook. `combos` and `combo_steps` are the fallback chains, one step ro
 nodes, `pops` the edge points of presence, `status_regions` the per-region uptime rows,
 `policy_rows` the routing policies and `api_keys` the key list. Everything else — scalar aggregates
 (`balanceUsd`, `publisherKpi`, `statusHeadline`, `edgeBadge`, `dashboardKpi`, `keysSpendTotal` and
-friends) and the chart series — stays a typed fixture in `lib/data.ts`. Only `/models` reads from the
-database; `/dashboard`, `/logs`, `/wallet`, `/publisher` and `/status` still render fixtures. There
-is still no auth, no payment rail and no live model call either way.
+friends) and the chart series — stays a typed fixture in `lib/data.ts`, because none of them is a
+row in any table. `/playground`, `/combos`, `/keys`, `/docs`, `/auth`, the landing page and the
+legal pages still render fixtures. There is still no auth, no payment rail and no live model call
+either way.
 
 `DATABASE_URL` is the only variable this path needs, and it is read at request time, so the build
-needs no secret. `/models` reads the orderbook server-side (`app/models/page.tsx` is
-`force-dynamic`); the other routes stay prerendered.
+needs no secret. The six routes read server-side and are `force-dynamic`; the other seventeen stay
+prerendered.
 
 ```bash
 npm run db:generate   # drizzle-kit generate: write SQL from lib/db/schema.ts into drizzle/
@@ -50,10 +52,15 @@ npm run db:migrate    # drizzle-kit migrate: apply pending migrations (needs DAT
 npm run db:seed       # load the fixtures into all eleven tables (needs DATABASE_URL)
 ```
 
-With `DATABASE_URL` unset, `getOrderbook()` returns the fixtures and reports `source: "fixtures"`.
-When it is set, the same function queries Postgres and maps rows back to the `Model` and `Provider`
-types; query errors are not caught, so a configured-but-broken database fails loudly. Every money
-column is `bigint` micro-USD (`pool_in_micros` and friends), so the int4 ceiling of $2,147 is gone;
+With `DATABASE_URL` unset, `getConsoleData()` in `lib/db/queries.ts` returns the fixtures and reports
+`source: "fixtures"`; it is request-cached, so a page and its children share one load, and it loads
+all eleven tables. When the variable is set, the same function queries Postgres and maps rows back
+to the `Model`, `Provider`, `Combo`, `Trace` and other types the fixtures use; query errors are not
+caught, so a configured-but-broken database fails loudly. `getOrderbook()` is a thin wrapper over
+it, so `/models` behaves as before. Three values stopped being fixture constants: the wallet balance
+comes from the ledger head (`ledger[0].balanceAfter`), publisher node counts from the loaded rows,
+and the status pool total from the sum of loaded providers. Every money column is `bigint` micro-USD
+(`pool_in_micros` and friends), so the int4 ceiling of $2,147 is gone;
 `lib/db/map.ts` converts to and from the USD rates the `Model` type exposes. Display-only date and
 time columns (`traces.time`, `ledger_entries.date`, `api_keys.last_used`, `api_keys.created_at`)
 stay `text`, because `last_used` is a relative string such as "4s ago".
@@ -71,7 +78,7 @@ failed seed leaves the previous rows intact instead of empty tables.
 | `next` | 16.4.6 | App Router, static prerender, metadata routes |
 | `react`, `react-dom` | 19.3.1 | UI and local state |
 | `three` | 0.187.0 | Landing hero only, loaded by dynamic import |
-| `drizzle-orm` | 0.45.4 | Typed Postgres queries for the optional orderbook |
+| `drizzle-orm` | 0.45.4 | Typed Postgres queries for the optional console data |
 | `@neondatabase/serverless` | 1.2.2 | Neon HTTP driver, used only in `lib/db/queries.ts` |
 | `typescript` | 5.9 (`strict`) | Types |
 | `@types/*` | node 24, react 19, three 0.187 | Types |
@@ -82,22 +89,22 @@ library, no icon package and no chart library: charts and icons are hand-built c
 
 ## Routes
 
-The build renders 23 routes: 17 sitemap pages (16 prerendered, `/models` dynamic), 5 metadata
-routes, and `/_not-found`.
+The build renders 23 routes: 17 sitemap pages (11 prerendered, 6 dynamic), 5 metadata routes, and
+`/_not-found`.
 
 | Route | Shell | What it is |
 |---|---|---|
 | `/` | site header/footer | Landing: 3D warp hero, routing console, architecture bento, credits estimator, FAQ |
-| `/dashboard` | console | Overview: KPIs, throughput chart, active combos, live trace table |
+| `/dashboard` | console | Overview: KPIs, throughput chart, active combos, live trace table. Reads combos, traces and models server-side |
 | `/models` | console | Orderbook: search, category filters, sort, list-price toggle, model inspector. Reads the orderbook server-side |
 | `/playground` | console | Arena: single, side-by-side and combo modes with simulated streaming |
 | `/combos` | console | Studio: editable fallback chain, blended rate, routing and caching policy |
 | `/keys` | console | API keys: generate, rotate, revoke, spend caps, rate limits |
-| `/logs` | console | Request traces: filters, CSV export, timing waterfall, settlement breakdown |
-| `/wallet` | console | Credits wallet: amount and rail selection, token yield, deposit simulation, ledger |
-| `/publisher` | console | Publisher console: earnings, payout settings, capacity nodes |
+| `/logs` | console | Request traces: filters, CSV export, timing waterfall, settlement breakdown. Reads traces, models and pops server-side |
+| `/wallet` | console | Credits wallet: amount and rail selection, token yield, deposit simulation, ledger. Reads the ledger server-side |
+| `/publisher` | console | Publisher console: earnings, payout settings, capacity nodes. Reads publisher nodes server-side |
 | `/docs` | site header/footer | Documentation: quickstart, three API surfaces, coding agent setup, live code panel |
-| `/status` | site header/footer | Edge topology, 90-day uptime, pool health, zero-retention attestation |
+| `/status` | site header/footer | Edge topology, 90-day uptime, pool health, zero-retention attestation. Reads providers, pops and regions server-side |
 | `/auth` | standalone | Split sign in / sign up with validated form and simulated OAuth |
 | `/about` | site header/footer | Product definition, routing mechanics, publisher model, retention stance |
 | `/contact` | site header/footer | Support, security disclosure and press addresses |
@@ -145,15 +152,17 @@ public/
 
 ## Data
 
-`lib/data.ts` is the single source for every number on the site — and the seed for all eleven
-Postgres tables: 10 models, 9 providers, 3 combos, 10 request traces, 10 ledger rows, 6 publisher
-nodes, 6 edge points of presence, 6 status regions, 5 policy rows and 4 API key rows, plus scalars
-for balance, 30-day spend, lifetime savings, catalog size, pool node count and average discount.
+`lib/data.ts` is the single source for every fixture number on the site — and the seed for all
+eleven Postgres tables: 10 models, 9 providers, 3 combos, 10 request traces, 10 ledger rows, 6
+publisher nodes, 6 edge points of presence, 6 status regions, 5 policy rows and 4 API key rows, plus
+scalars for balance, 30-day spend, lifetime savings, catalog size, pool node count and average
+discount.
 Traces carry four statuses (`200 OK`, `CACHE HIT`, `FAILOVER`, `BLOCKED`); combos are ordered
 `PRIMARY` / `FALLBACK 1` / `FALLBACK 2` chains with a blended rate and a sticky cache policy.
 
-Derived values are computed in the page from these fixtures, never added as parallel constants.
-`lib/format.ts` owns display formatting so units and precision stay identical across routes.
+Derived values are computed in the page from these fixtures, or from the loaded rows where a route
+reads the database, never added as parallel constants. `lib/format.ts` owns display formatting so
+units and precision stay identical across routes.
 
 ## Design system
 
@@ -241,13 +250,13 @@ says "Daylight and Graphite" where all five themes work.
 | Gate | Pass condition | Last result |
 |---|---|---|
 | `npm run typecheck` | exit 0, no errors | 0 |
-| `npm run build` | exit 0, 23 routes (22 static, `/models` dynamic) | 0, 23 routes |
+| `npm run build` | exit 0, 23 routes (17 static, 6 dynamic) | 0, 23 routes |
 | Browser sweep | 5 themes x 17 pages x 4 viewports: no overflow, one `h1`, no leaked radius, no console errors | 340 cells, 0 findings |
 | Route smoke | every page and metadata route responds 200, unknown path 404 | pass |
 
 ## Not included
 
 No payment processing, no auth provider, no analytics, no test suite and no container dependency.
-The only server-side data path is the optional orderbook read in `lib/db/queries.ts`; everything else
+The only server-side data path is the optional console read in `lib/db/queries.ts`; everything else
 is local state. The retired knowledge-graph stack is not part of this project; see `PROGRESS.md` for
 that history.

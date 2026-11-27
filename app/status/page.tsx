@@ -6,9 +6,12 @@ import CopyButton from "@/components/ui/CopyButton";
 import Sparkline from "@/components/ui/charts/Sparkline";
 import UptimeGrid from "@/components/status/UptimeGrid";
 import WhitepaperNotice from "@/components/status/WhitepaperNotice";
-import { providers, statusHeadline, totalPoolNodes } from "@/lib/data";
+import { statusHeadline } from "@/lib/data";
+import { getConsoleData } from "@/lib/db/queries";
 import { ms, pct } from "@/lib/format";
 import styles from "./status.module.css";
+
+export const dynamic = "force-dynamic";
 
 export const metadata = seo.pageMetadata({
   title: "Edge status and zero-retention attestation",
@@ -68,7 +71,11 @@ const COMPLIANCE = [
   },
 ];
 
-export default function StatusPage() {
+export default async function StatusPage() {
+  const data = await getConsoleData();
+  const providers = data.providers;
+  const totalPoolNodes = providers.reduce((sum, provider) => sum + provider.poolNodes, 0);
+
   return (
     <>
       <SiteHeader active="/status" />
@@ -97,7 +104,7 @@ export default function StatusPage() {
               </div>
               <div className={styles.heroKpiItem}>
                 <dt>Active pool servers</dt>
-                <dd className="mono">{statusHeadline.activePoolNodes.toLocaleString("en-US")}</dd>
+                <dd className="mono">{totalPoolNodes.toLocaleString("en-US")}</dd>
               </div>
             </dl>
           </section>
@@ -185,7 +192,7 @@ export default function StatusPage() {
               </figcaption>
             </figure>
 
-            <UptimeGrid />
+            <UptimeGrid pops={data.pops} regions={data.statusRegions} />
           </section>
 
           <section className={styles.section} aria-labelledby="pool-title">

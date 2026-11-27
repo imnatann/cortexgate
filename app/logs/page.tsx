@@ -2,6 +2,9 @@ import * as seo from "@/lib/seo";
 import Link from "next/link";
 import ConsoleShell from "@/components/console/ConsoleShell";
 import TraceInspector from "@/components/logs/TraceInspector";
+import { getConsoleData } from "@/lib/db/queries";
+
+export const dynamic = "force-dynamic";
 
 export const metadata = seo.pageMetadata({
   title: "Request logs and stage timing",
@@ -10,7 +13,8 @@ export const metadata = seo.pageMetadata({
   path: "/logs",
 });
 
-export default function LogsPage() {
+export default async function LogsPage() {
+  const data = await getConsoleData();
   return (
     <ConsoleShell
       active="/logs"
@@ -24,7 +28,7 @@ export default function LogsPage() {
       }
     >
       <div className="stack">
-        <TraceInspector />
+        <TraceInspector traces={data.traces} models={data.models} pops={data.pops} />
       </div>
     </ConsoleShell>
   );

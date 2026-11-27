@@ -1,5 +1,8 @@
 import * as seo from "@/lib/seo";
 import PublisherView from "@/components/publisher/PublisherView";
+import { getConsoleData } from "@/lib/db/queries";
+
+export const dynamic = "force-dynamic";
 
 export const metadata = seo.pageMetadata({
   title: "Publisher Console",
@@ -8,6 +11,7 @@ export const metadata = seo.pageMetadata({
   path: "/publisher",
 });
 
-export default function PublisherPage() {
-  return <PublisherView />;
+export default async function PublisherPage() {
+  const data = await getConsoleData();
+  return <PublisherView nodes={data.nodes} />;
 }

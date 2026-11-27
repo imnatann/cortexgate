@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type KeyboardEvent } from "react";
-import { pops, statusRegions } from "@/lib/data";
+import type { Pop, StatusRegion } from "@/lib/data";
 import { ms, pct } from "@/lib/format";
 import styles from "@/app/status/status.module.css";
 
@@ -9,10 +9,6 @@ interface Readout {
   pop: string;
   day: number;
 }
-
-const BARS_BY_POP: Record<string, number[]> = Object.fromEntries(
-  pops.map((pop) => [pop.code, pop.uptime90]),
-);
 
 const BARS_PER_MONTH = 30;
 
@@ -23,8 +19,11 @@ function dayLabel(day: number): string {
   return `${daysAgo} days ago`;
 }
 
-export default function UptimeGrid() {
+export default function UptimeGrid({ pops, regions }: { pops: Pop[]; regions: StatusRegion[] }) {
   const [readout, setReadout] = useState<Readout | null>(null);
+  const barsByPop: Record<string, number[]> = Object.fromEntries(
+    pops.map((pop) => [pop.code, pop.uptime90]),
+  );
 
   function handleKey(event: KeyboardEvent<HTMLDivElement>, pop: string, current: number) {
     let next = current;
@@ -45,8 +44,8 @@ export default function UptimeGrid() {
         <span className={styles.uptimeHeadPct}>Uptime</span>
       </div>
 
-      {statusRegions.map((region) => {
-        const bars = BARS_BY_POP[region.pop] ?? [];
+      {regions.map((region) => {
+        const bars = barsByPop[region.pop] ?? [];
         const cleanDays = bars.filter((value) => value >= 0.999).length;
         const isActive = readout !== null && readout.pop === region.pop;
         const active = isActive && readout ? readout.day : bars.length - 1;

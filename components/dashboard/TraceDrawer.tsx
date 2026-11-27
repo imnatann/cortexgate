@@ -2,7 +2,7 @@
 
 import Drawer from "@/components/ui/Drawer";
 import StatusChip from "@/components/ui/StatusChip";
-import { modelById, type Trace, type TraceStatus } from "@/lib/data";
+import { type Model, type Trace, type TraceStatus } from "@/lib/data";
 import { ms, pct, usd } from "@/lib/format";
 import styles from "@/app/dashboard/dashboard.module.css";
 
@@ -19,10 +19,11 @@ function grouped(value: number): string {
 
 interface TraceDrawerProps {
   trace: Trace | null;
+  modelById: Record<string, Model>;
   onClose: () => void;
 }
 
-export default function TraceDrawer({ trace, onClose }: TraceDrawerProps) {
+export default function TraceDrawer({ trace, modelById, onClose }: TraceDrawerProps) {
   const model = trace ? modelById[trace.modelId] : undefined;
 
   const ttftMs = trace?.ttftMs ?? 0;

@@ -7,11 +7,7 @@ import AreaChart from "@/components/ui/charts/AreaChart";
 import BarChart from "@/components/ui/charts/BarChart";
 import NodeTable from "@/components/publisher/NodeTable";
 import PayoutSettings from "@/components/publisher/PayoutSettings";
-import {
-  nodes,
-  publisherEarnings,
-  publisherKpi,
-} from "@/lib/data";
+import { publisherEarnings, publisherKpi, type PublisherNode } from "@/lib/data";
 import { compactTokens, pct, usd } from "@/lib/format";
 import styles from "@/app/publisher/publisher.module.css";
 
@@ -28,15 +24,16 @@ const lastDay = publisherEarnings[publisherEarnings.length - 1];
 const priorDay = publisherEarnings[publisherEarnings.length - 2];
 const volumeDeltaPct = ((lastDay.tokens - priorDay.tokens) / priorDay.tokens) * 100;
 
-export default function PublisherView() {
+export default function PublisherView({ nodes }: { nodes: PublisherNode[] }) {
   const [activeIds, setActiveIds] = useState<string[]>(
     nodes.filter((node) => node.active).map((node) => node.id),
   );
   const [notice, setNotice] = useState<"withdraw" | null>(null);
 
+  const totalNodes = nodes.length;
   const activeCount = activeIds.length;
-  const pausedCount = publisherKpi.totalNodes - activeCount;
-  const allHealthy = pausedCount === 0;
+  const pausedCount = Math.max(0, totalNodes - activeCount);
+  const allHealthy = totalNodes > 0 && pausedCount === 0;
 
   function toggleNode(id: string, active: boolean) {
     setActiveIds((current) => {
@@ -95,7 +92,7 @@ export default function PublisherView() {
           <p className={styles.kpiLabel}>Active nodes online</p>
           <p className={styles.kpiFigure} aria-live="polite">
             {activeCount}
-            <span className={styles.kpiUnit}>/ {publisherKpi.totalNodes}</span>
+            <span className={styles.kpiUnit}>/ {totalNodes}</span>
           </p>
           <p className={styles.kpiDelta}>
             {allHealthy ? (
@@ -178,7 +175,7 @@ export default function PublisherView() {
         />
       </div>
 
-      <NodeTable activeIds={activeIds} onToggle={toggleNode} />
+      <NodeTable nodes={nodes} activeIds={activeIds} onToggle={toggleNode} />
     </ConsoleShell>
   );
 }

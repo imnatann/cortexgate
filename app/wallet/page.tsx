@@ -1,5 +1,8 @@
 import * as seo from "@/lib/seo";
 import WalletView from "@/components/wallet/WalletView";
+import { getConsoleData } from "@/lib/db/queries";
+
+export const dynamic = "force-dynamic";
 
 export const metadata = seo.pageMetadata({
   title: "Credits wallet and top-up rails",
@@ -8,6 +11,7 @@ export const metadata = seo.pageMetadata({
   path: "/wallet",
 });
 
-export default function WalletPage() {
-  return <WalletView />;
+export default async function WalletPage() {
+  const data = await getConsoleData();
+  return <WalletView ledger={data.ledger} />;
 }

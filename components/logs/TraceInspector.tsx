@@ -10,10 +10,9 @@ import StatusChip from "@/components/ui/StatusChip";
 import { ShieldIcon } from "@/components/ui/icons";
 import { compactTokens, classNames, ms, pct, usd } from "@/lib/format";
 import {
-  modelById,
-  pops,
-  traces,
   traceWaterfall,
+  type Model,
+  type Pop,
   type Trace,
   type TraceStatus,
 } from "@/lib/data";
@@ -55,7 +54,7 @@ function csvCell(value: string | number): string {
   return `"${String(value).replace(/"/g, '""')}"`;
 }
 
-function buildCsv(rows: Trace[]): string {
+function buildCsv(rows: Trace[], models: Record<string, Model>): string {
   const header = [
     "time",
     "request_id",
@@ -73,7 +72,7 @@ function buildCsv(rows: Trace[]): string {
     trace.time,
     trace.id,
     trace.route,
-    modelById[trace.modelId]?.name ?? trace.modelId,
+    models[trace.modelId]?.name ?? trace.modelId,
     trace.pop,
     trace.ttftMs,
     trace.tokensIn,
@@ -85,8 +84,8 @@ function buildCsv(rows: Trace[]): string {
   return [header, ...body].map((row) => row.map(csvCell).join(",")).join("\r\n");
 }
 
-function downloadCsv(rows: Trace[]): void {
-  const blob = new Blob([buildCsv(rows)], { type: "text/csv;charset=utf-8" });
+function downloadCsv(rows: Trace[], models: Record<string, Model>): void {
+  const blob = new Blob([buildCsv(rows, models)], { type: "text/csv;charset=utf-8" });
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement("a");
   anchor.href = url;
@@ -97,8 +96,12 @@ function downloadCsv(rows: Trace[]): void {
   URL.revokeObjectURL(url);
 }
 
-function stagesFor(trace: Trace, modelName: string): { stages: Stage[]; totalMs: number } {
-  if (trace.id === traceWaterfall.id) {
+function stagesFor(
+  trace: Trace,
+  modelName: string,
+  waterfall: Trace | null,
+): { stages: Stage[]; totalMs: number } {
+  if (waterfall && trace.id === waterfall.id) {
     return { stages: traceWaterfall.stages, totalMs: traceWaterfall.totalMs };
   }
   const stages: Stage[] = EDGE_STAGES.map((stage, index) =>
@@ -117,24 +120,45 @@ function stagesFor(trace: Trace, modelName: string): { stages: Stage[]; totalMs:
   };
 }
 
-export default function TraceInspector() {
+export default function TraceInspector({
+  traces,
+  models,
+  pops,
+}: {
+  traces: Trace[];
+  models: Model[];
+  pops: Pop[];
+}) {
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState<StatusFilter>("All");
   const [model, setModel] = useState("all");
   const [pop, setPop] = useState("all");
   const [range, setRange] = useState("all");
-  const [selectedId, setSelectedId] = useState<string>(traceWaterfall.id);
+  const [selectedId, setSelectedId] = useState<string>(
+    traces.some((trace) => trace.id === traceWaterfall.id)
+      ? traceWaterfall.id
+      : (traces[0]?.id ?? ""),
+  );
   const [exportNote, setExportNote] = useState("");
+
+  const modelById = useMemo<Record<string, Model>>(
+    () => Object.fromEntries(models.map((entry) => [entry.id, entry])),
+    [models],
+  );
+  const waterfall = useMemo(
+    () => traces.find((trace) => trace.id === traceWaterfall.id) ?? null,
+    [traces],
+  );
 
   const popLabels = useMemo(() => {
     const map = new Map<string, string>();
     pops.forEach((entry) => map.set(entry.code, entry.city));
     return map;
-  }, []);
+  }, [pops]);
 
   const newestSeconds = useMemo(
     () => traces.reduce((max, trace) => Math.max(max, clockSeconds(trace.time)), 0),
-    [],
+    [traces],
   );
 
   const modelOptions = useMemo<SelectOption[]>(() => {
@@ -149,7 +173,7 @@ export default function TraceInspector() {
       });
     });
     return options;
-  }, []);
+  }, [modelById, traces]);
 
   const popOptions = useMemo<SelectOption[]>(() => {
     const seen = new Set<string>();
@@ -180,7 +204,7 @@ export default function TraceInspector() {
         field.toLowerCase().includes(needle),
       );
     });
-  }, [model, newestSeconds, pop, query, range]);
+  }, [model, modelById, newestSeconds, pop, query, range, traces]);
 
   const rows = useMemo(
     () => (status === "All" ? scoped : scoped.filter((trace) => trace.status === status)),
@@ -214,7 +238,7 @@ export default function TraceInspector() {
 
   function handleExport() {
     if (rows.length === 0) return;
-    downloadCsv(rows);
+    downloadCsv(rows, modelById);
     setExportNote(`Exported ${rows.length} ${rows.length === 1 ? "trace" : "traces"} as CSV`);
   }
 
@@ -223,10 +247,10 @@ export default function TraceInspector() {
     ? (activeModel?.name ?? active.modelId)
     : "";
   const { stages, totalMs } = active
-    ? stagesFor(active, activeModelName)
+    ? stagesFor(active, activeModelName, waterfall)
     : { stages: [] as Stage[], totalMs: 0 };
 
-  const isWaterfall = active !== null && active.id === traceWaterfall.id;
+  const isWaterfall = active !== null && waterfall !== null && active.id === waterfall.id;
   const listCost =
     active && activeModel
       ? (active.tokensIn * activeModel.listIn + active.tokensOut * activeModel.listOut) / 1e6

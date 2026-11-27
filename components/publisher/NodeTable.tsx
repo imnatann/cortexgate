@@ -2,11 +2,12 @@
 
 import { useId, useState } from "react";
 import InlineNotice from "@/components/ui/InlineNotice";
-import { nodes, type PublisherNode } from "@/lib/data";
+import type { PublisherNode } from "@/lib/data";
 import { classNames, pct, usd } from "@/lib/format";
 import styles from "@/app/publisher/publisher.module.css";
 
 interface NodeTableProps {
+  nodes: PublisherNode[];
   activeIds: string[];
   onToggle: (id: string, active: boolean) => void;
 }
@@ -14,7 +15,7 @@ interface NodeTableProps {
 /* Health bars are read against the 95% routing floor, not zero. */
 const HEALTH_FLOOR = 95;
 
-export default function NodeTable({ activeIds, onToggle }: NodeTableProps) {
+export default function NodeTable({ nodes, activeIds, onToggle }: NodeTableProps) {
   const [query, setQuery] = useState("");
   const searchId = useId();
 
@@ -55,11 +56,18 @@ export default function NodeTable({ activeIds, onToggle }: NodeTableProps) {
         </div>
       </div>
 
-      {rows.length === 0 ? (
+      {nodes.length === 0 ? (
+        <div className={styles.emptyState}>
+          <p className={styles.emptyTitle}>No capacity servers are connected.</p>
+          <p className={styles.emptyBody}>
+            Servers appear here once they are registered to this publisher account.
+          </p>
+        </div>
+      ) : rows.length === 0 ? (
         <div className={styles.emptyState}>
           <p className={styles.emptyTitle}>No server matches that filter.</p>
           <p className={styles.emptyBody}>
-            Clear the search to see all six capacity machines again.
+            Clear the search to see all {nodes.length} capacity machines again.
           </p>
           <button type="button" className="btn btn-outline" onClick={() => setQuery("")}>
             Clear filter

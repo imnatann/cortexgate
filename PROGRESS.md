@@ -2,8 +2,8 @@
 
 CortexGate is a concept interface for a pay-as-you-go multi-LLM gateway and pooled inference
 marketplace: a Next.js 16 App Router site whose figures are typed fixtures in `lib/data.ts` and
-whose interactions are local state. The only server-side path is the optional Postgres orderbook
-read; there is no live model call.
+whose interactions are local state. The only server-side path is the optional Postgres read behind
+the six server-side routes; there is no live model call.
 
 Markdown in this directory is the source of truth. `THEME_SPEC.md` is authoritative for tokens,
 `CONSOLE_SPEC.md` for the console shell, `README.md` for routes and structure.
@@ -82,8 +82,8 @@ Demo mode: with `DATABASE_URL` unset, `getOrderbook()` returns the `MODELS`/`PRO
 reports `source: "fixtures"`, so the site builds and renders with zero setup. With it set, the same
 function queries Postgres and maps rows back to the same types; query errors are not caught, so a
 configured-but-broken database fails loudly. `/models` is now `export const dynamic = "force-dynamic"`
-and reads the orderbook server-side; it is `ƒ (Dynamic)` in the build while the other 22 routes stay
-prerendered.
+and reads the orderbook server-side; at that point it was `ƒ (Dynamic)` in the build while the other
+22 routes stayed prerendered.
 
 Verified on 2026-11-27: `npm run typecheck` clean; `next build` green with 23 routes and `/models` as
 `ƒ (Dynamic)`; the generated DDL and real seed inserts executed against PGlite and every fixture
@@ -100,13 +100,42 @@ twelve money columns are now `bigint` micro-USD; the four pre-existing `models` 
 `last_used` is a relative string ("4s ago"), so a timestamp would mean inventing a base instant.
 Migration `drizzle/0001_dazzling_landau.sql` adds the nine tables plus four `ALTER COLUMN ... SET
 DATA TYPE bigint` statements; `0000_sharp_shockwave.sql` is untouched. The tables exist and are
-seeded, but `/models` is still the only route that reads from Postgres.
+seeded; the console wiring below is what finally reads them.
 
 Verified on 2026-11-27: migrations 0000 and 0001 applied to PGlite, the seed order executed in one
 transaction, and all eleven tables round-tripped field-for-field against the fixtures (`ROUNDTRIP
 OK`): 9 providers, 10 models, 3 combos, 9 steps, 10 traces, 10 ledger entries, 6 nodes, 6 pops, 6
 regions, 5 policies, 4 keys. Twelve money columns, all `bigint`. A deliberately failing transaction
 rolled back leaving every row intact.
+
+The console then moved onto that schema. `lib/db/queries.ts` exports `getConsoleData()`, wrapped in
+React `cache()` so a page and its children share one load per request; it reads all eleven tables
+and returns the same `Model`/`Provider`/`Combo`/`Trace`/`LedgerRow`/`PublisherNode`/`Pop`/
+`StatusRegion`/`PolicyRow`/`ApiKeyRow` types the fixtures use, and with `DATABASE_URL` unset it
+returns the `lib/data.ts` fixtures verbatim (`source: "fixtures"`). `getOrderbook()` became a thin
+wrapper over it, so `/models` is unchanged. Five routes joined it: `/dashboard`, `/logs`, `/wallet`,
+`/publisher` and `/status` are now `async` plus `export const dynamic = "force-dynamic"`, read the
+loader once, and pass rows into their client components as props; the client components build
+`modelById` locally and no longer import those fixtures. Three values stopped being fixture
+constants: the wallet balance now comes from the ledger head (`ledger[0].balanceAfter`), publisher
+node counts from `nodes.length`, and the status pool total from the sum of loaded providers. What
+stays fixture is every scalar aggregate and chart series (`dashboardKpi`, `publisherKpi`,
+`statusHeadline`, `edgeBadge`, `traceWaterfall`, `hourlyLabels`, `tokenSeries`, `revenueSeries`,
+`latencySeries`, `publisherEarnings`, `savedLifetimeUsd`, `savedLifetimePct`, `spend30dUsd`,
+`starterGrantUsd`, `claudeTokensUnlocked`, `catalogModelCount`, `monthlyPlanUsd`), because none of
+them is a row in any table, plus every route outside the six (`/`, `/auth`, `/docs`, `/keys`,
+`/combos`, `/playground`, the legal pages). Ordering is part of the contract: combos by id, steps by
+`(combo_id, position)` and grouped into `Combo.steps`, traces newest-first by `time`, ledger
+newest-first by `date`, everything else by primary key.
+
+Verified on 2026-11-27: `npm run typecheck` clean; `next build` exit 0 with 6 dynamic routes
+(`/dashboard`, `/logs`, `/models`, `/publisher`, `/status`, `/wallet`) and 17 prerendered; the loader
+invariants checked against a seeded PGlite database (combo steps regrouped in
+`PRIMARY → FALLBACK 1 → FALLBACK 2` order, step rates survived the micros round trip, traces and
+ledger newest-first, ledger head = 48.72, every trace PoP has a matching `pops` row, every pop has a
+matching region); `next start` served all six routes 200 in fixture mode with `$48.72`, `14,820`,
+`node-anth-sgp-01` and `req_94a2f0c` present; and with a deliberately broken `DATABASE_URL` all six
+returned 500 while `/` stayed 200.
 
 ### Knowledge graph (retired)
 
@@ -138,7 +167,10 @@ delivered system. Known drift: `CONSOLE_SPEC.md` section 1 still describes two t
 - `CONSOLE_SPEC.md` section 1 is stale (two themes, `cg-theme`).
 - Screenshots live only in `/tmp/ship`; nothing is committed.
 - There is no automated test suite.
-- Only `/models` reads from Postgres; `/dashboard`, `/logs`, `/wallet`, `/publisher` and `/status`
-  still render fixtures.
-- No live Neon project is provisioned in this repo; with `DATABASE_URL` unset the site runs on
+- The non-console routes (`/`, `/auth`, `/docs`, `/keys`, `/combos`, `/playground`, the legal pages)
+  are still fixture-only; scalar aggregates and chart series stay fixtures even on the six wired
+  routes, because they are not table rows.
+- No live Neon project is provisioned in this repo; with `DATABASE_URL` unset all six routes run on
   fixtures.
+- The loader has no integration test against a real Neon endpoint. Its invariants were checked
+  against PGlite only, so Neon-specific behavior (HTTP driver limits, pooling) is unverified.

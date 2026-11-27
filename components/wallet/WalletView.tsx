@@ -10,8 +10,6 @@ import Toggle from "@/components/ui/Toggle";
 import CopyButton from "@/components/ui/CopyButton";
 import TopUpTerminal, { type DepositInput } from "@/components/wallet/TopUpTerminal";
 import {
-  balanceUsd,
-  ledger,
   savedLifetimePct,
   savedLifetimeUsd,
   spend30dUsd,
@@ -71,8 +69,8 @@ function parseAmount(value: string): number {
   return Number.isFinite(parsed) ? parsed : Number.NaN;
 }
 
-export default function WalletView() {
-  const [balance, setBalance] = useState(balanceUsd);
+export default function WalletView({ ledger }: { ledger: LedgerRow[] }) {
+  const [balance, setBalance] = useState(ledger[0]?.balanceAfter ?? 0);
   const [rows, setRows] = useState<LedgerRow[]>(ledger);
   const [filter, setFilter] = useState<LedgerFilter>("all");
   const [receipt, setReceipt] = useState<{ reference: string; amount: number } | null>(null);
@@ -123,6 +121,7 @@ export default function WalletView() {
       active="/wallet"
       title="Credits Wallet"
       eyebrow="Pure pay-as-you-go · $0 monthly subscription"
+      balance={balance}
       actions={
         <Link className="btn btn-outline" href="/publisher">
           Publisher payouts

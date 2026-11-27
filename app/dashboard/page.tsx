@@ -3,14 +3,12 @@ import Link from "next/link";
 import ConsoleShell from "@/components/console/ConsoleShell";
 import ThroughputCard from "@/components/dashboard/ThroughputCard";
 import TraceTable from "@/components/dashboard/TraceTable";
-import {
-  claudeTokensUnlocked,
-  combos,
-  dashboardKpi,
-  modelById,
-} from "@/lib/data";
+import { claudeTokensUnlocked, dashboardKpi } from "@/lib/data";
+import { getConsoleData } from "@/lib/db/queries";
 import { compactTokens, ms, pct, usd } from "@/lib/format";
 import styles from "./dashboard.module.css";
+
+export const dynamic = "force-dynamic";
 
 export const metadata = seo.pageMetadata({
   title: "Gateway overview and live request traces",
@@ -19,9 +17,10 @@ export const metadata = seo.pageMetadata({
   path: "/dashboard",
 });
 
-const ACTIVE_COMBOS = combos.filter((combo) => combo.status === "active");
-
-export default function DashboardPage() {
+export default async function DashboardPage() {
+  const data = await getConsoleData();
+  const modelById = Object.fromEntries(data.models.map((model) => [model.id, model]));
+  const activeCombos = data.combos.filter((combo) => combo.status === "active");
   return (
     <ConsoleShell
       active="/dashboard"
@@ -95,7 +94,7 @@ export default function DashboardPage() {
                   Active server-side combos
                 </h2>
                 <p className={styles.panelNote}>
-                  Failover armed over {ACTIVE_COMBOS[0]?.steps.length ?? 0} models per chain.
+                  Failover armed over {activeCombos[0]?.steps.length ?? 0} models per chain.
                 </p>
               </div>
               <span className={styles.panelMeta}>{dashboardKpi.activeCombos} active</span>
@@ -122,7 +121,7 @@ export default function DashboardPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {ACTIVE_COMBOS.map((combo) => (
+                  {activeCombos.map((combo) => (
                     <tr key={combo.id}>
                       <td className={styles.comboCell}>
                         <Link className={styles.comboAlias} href="/combos">
@@ -157,7 +156,7 @@ export default function DashboardPage() {
           </section>
         </div>
 
-        <TraceTable />
+        <TraceTable traces={data.traces} models={data.models} />
       </div>
     </ConsoleShell>
   );

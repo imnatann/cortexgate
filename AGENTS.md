@@ -7,11 +7,12 @@ Operating notes for coding agents in `cortexgate-app`. Read this before touching
 
 A concept site for a pay-as-you-go multi-LLM gateway and pooled inference marketplace, built as a
 Next.js App Router app. Every metric, rate, balance, key, trace, and payout is a typed fixture in
-`lib/data.ts`. A Neon Postgres schema of eleven tables exists, but only the model orderbook
-(`providers` and `models`) is read from it today, through `lib/db/queries.ts`; every figure on every
-other route is still a fixture and every interaction is local React state. There is no auth, no
-payment rail, and no live model call; simulated behavior is labeled as simulated in context. With no
-`DATABASE_URL`, `/models` falls back to the fixtures too.
+`lib/data.ts`. A Neon Postgres schema of eleven tables exists, and six routes read it through
+`lib/db/queries.ts`: `/dashboard`, `/logs`, `/models`, `/publisher`, `/status` and `/wallet`. Scalar
+aggregates and chart series stay fixtures, the other seventeen routes are fixture-only, and every
+interaction is local React state. There is no auth, no payment rail, and no live model call;
+simulated behavior is labeled as simulated in context. With no `DATABASE_URL`, those six routes fall
+back to the fixtures too.
 
 Do not describe this app as a working gateway or add network calls to make it one.
 
@@ -29,7 +30,7 @@ Do not describe this app as a working gateway or add network calls to make it on
 | `npm run db:seed` | Load the fixtures into all eleven tables (needs `DATABASE_URL`) |
 
 Node 20+ required. The site runs on fixtures with no environment file; `DATABASE_URL` is needed only
-by `db:migrate`, `db:seed` and the orderbook read.
+by `db:migrate`, `db:seed` and the six routes' server-side read.
 
 ## 3. Stack
 
@@ -64,7 +65,7 @@ No Tailwind. No UI kit. No animation library. Styling is CSS Modules plus the gl
 | `components/ui/` | `Tabs`, `Toggle`, `CopyButton`, `Modal`, `Drawer`, `InlineNotice`, `StatusChip`, `SpendBar`, `CodeBlock`, `SearchDialog`, `ThemeSwitcher`, `icons.tsx`, `charts/` (`Sparkline`, `AreaChart`, `BarChart`) |
 | `components/<route>/` | Feature components, one folder per console/feature route: landing, auth, dashboard, models, playground, combos, keys, logs, wallet, publisher, docs, status |
 | `lib/` | `data.ts` (fixtures), `format.ts` (formatters), `seo.ts` (`SITE_NAME`, `SITE_URL`, `absoluteUrl`, `pageMetadata`), `themes.ts` (theme registry) |
-| `lib/db/` | `schema.ts` (Drizzle tables: `providers`, `models`, `combos`, `combo_steps`, `traces`, `ledger_entries`, `publisher_nodes`, `pops`, `status_regions`, `policy_rows`, `api_keys`), `map.ts` (row ↔ fixture types), `queries.ts` (the only network call: `getOrderbook`), `seed.ts` |
+| `lib/db/` | `schema.ts` (Drizzle tables: `providers`, `models`, `combos`, `combo_steps`, `traces`, `ledger_entries`, `publisher_nodes`, `pops`, `status_regions`, `policy_rows`, `api_keys`), `map.ts` (row ↔ fixture types), `queries.ts` (the only network call: `getConsoleData`, plus the `getOrderbook` wrapper), `seed.ts` |
 | `drizzle/` | Generated SQL migrations (`0000_sharp_shockwave.sql`, `0001_dazzling_landau.sql`) plus `meta/` |
 | `drizzle.config.ts` | drizzle-kit config; reads `DATABASE_URL` |
 | `public/` | Published static files: `AGENTS.md` (served at `/AGENTS.md`), `llms.txt` (served at `/llms.txt`), `deposit-qr.svg`. The `AGENTS.md` here is the agent brief for visitors, not this internal contract |
@@ -84,23 +85,24 @@ Conflict order: `THEME_SPEC.md` > `CONSOLE_SPEC.md` > `AGENT_CONTRACT.md` > `REA
 
 `app/sitemap.ts` declares 17 public routes. The build renders 23 routes: those 17, the five
 metadata routes (`sitemap.xml`, `robots.txt`, `icon.svg`, `opengraph-image`, `twitter-image`), and
-`/_not-found`, which is deliberately outside the sitemap. `/models` is `force-dynamic` and the only
-route that reads Postgres; the other 22 are prerendered and render fixtures.
+`/_not-found`, which is deliberately outside the sitemap. Six routes are `force-dynamic` and read
+Postgres server-side — `/dashboard`, `/logs`, `/models`, `/publisher`, `/status`, `/wallet`; the
+other 17 are prerendered and render fixtures.
 
 | Route | Shell | What it is |
 |---|---|---|
 | `/` | site header/footer | Landing: 3D warp hero, live routing console, architecture bento, credits estimator, FAQ |
-| `/dashboard` | console | Overview: KPIs, throughput chart, active combos, live trace table |
+| `/dashboard` | console | Overview: KPIs, throughput chart, active combos, live trace table. Reads `getConsoleData()` server-side |
 | `/models` | console | Orderbook: search, category filters, sort, list-price toggle, model inspector. Reads the orderbook server-side (`getOrderbook`) |
 | `/playground` | console | Arena: single, side-by-side and combo modes with simulated streaming |
 | `/combos` | console (via `CombosStudio`) | Studio: fallback chain editor, blended rate, routing and caching policy |
 | `/keys` | console | API keys: generate, rotate, revoke, spend caps, rate limits |
-| `/logs` | console | Request traces: filters, CSV export, timing waterfall, settlement breakdown |
-| `/wallet` | console (via `WalletView`) | Credits wallet: amount and rail selection, token yield, deposit simulation, ledger |
-| `/publisher` | console (via `PublisherView`) | Publisher console: earnings, payout settings, capacity nodes |
+| `/logs` | console | Request traces: filters, CSV export, timing waterfall, settlement breakdown. Reads `getConsoleData()` server-side |
+| `/wallet` | console (via `WalletView`) | Credits wallet: amount and rail selection, token yield, deposit simulation, ledger. Reads `getConsoleData()` server-side |
+| `/publisher` | console (via `PublisherView`) | Publisher console: earnings, payout settings, capacity nodes. Reads `getConsoleData()` server-side |
 | `/auth` | standalone (logo + `ThemeSwitcher`) | Split sign in / sign up with validated form and simulated OAuth |
 | `/docs` | site header/footer | Docs: quickstart, three API surfaces, coding agent setup, live code panel |
-| `/status` | site header/footer | Edge topology, 90-day uptime, pool health, zero-retention attestation |
+| `/status` | site header/footer | Edge topology, 90-day uptime, pool health, zero-retention attestation. Reads `getConsoleData()` server-side |
 | `/about` | site header/footer | Product definition, routing mechanics, publisher model, retention stance |
 | `/contact` | site header/footer | Support, security disclosure and press addresses |
 | `/terms` | site header/footer | Legal copy for prepaid, per-token billing |
@@ -151,6 +153,10 @@ Non-negotiable. Each one is enforced by `THEME_SPEC.md`, `CONSOLE_SPEC.md`, or `
 Full signatures, prop names, and global class names: `AGENT_CONTRACT.md`. Do not modify foundation
 files (`components/console`, `components/site`, `components/hero`, `components/ui`, `lib/`).
 
+Server components call `getConsoleData()` once and pass rows down; `React.cache()` makes the page
+and its children share one load per request. Client components receive rows as props and must not
+import the entities they are given — no `modelById` fixture import alongside a `models` prop.
+
 | Export | Module | Role |
 |---|---|---|
 | `ConsoleShell` (default) | `components/console/ConsoleShell` | Console page frame: sidebar, topbar, `main#main` |
@@ -193,7 +199,7 @@ a parallel fixture when a field exists.
 | Gate | Pass condition |
 |---|---|
 | `npm run typecheck` | Exit 0, no errors |
-| `npm run build` | Exit 0, every route rendered; `/models` reports `ƒ (Dynamic)`, the rest static |
+| `npm run build` | Exit 0, every route rendered; the six server-side routes report `ƒ (Dynamic)`, the other 17 static |
 | Browser check | Load the changed route at 1440, 1024, 768, 390; check both a light and a dark theme; keyboard focus, Escape on overlays, no horizontal overflow at 390 |
 
 Do not report a change as done on the strength of reading the code.
