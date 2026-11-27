@@ -2,7 +2,9 @@ import * as seo from "@/lib/seo";
 import Link from "next/link";
 import ConsoleShell from "@/components/console/ConsoleShell";
 import KeysManager from "@/components/keys/KeysManager";
-import { keyRows, policyRows } from "@/lib/data";
+import { getConsoleData } from "@/lib/db/queries";
+
+export const dynamic = "force-dynamic";
 
 export const metadata = seo.pageMetadata({
   title: "API keys and spend caps",
@@ -11,10 +13,13 @@ export const metadata = seo.pageMetadata({
   path: "/keys",
 });
 
-export default function KeysPage() {
+export default async function KeysPage() {
+  const data = await getConsoleData();
   return (
     <ConsoleShell
       active="/keys"
+      balance={data.balance}
+      edgeBadge={data.edgeBadge}
       eyebrow="Console / Developer"
       title="API keys"
       breadcrumb="Console / API keys"
@@ -25,7 +30,7 @@ export default function KeysPage() {
       }
     >
       <div className="stack">
-        <KeysManager initialKeys={keyRows} policies={policyRows} />
+        <KeysManager initialKeys={data.apiKeys} policies={data.policyRows} combos={data.combos} />
       </div>
     </ConsoleShell>
   );

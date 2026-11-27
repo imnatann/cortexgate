@@ -29,7 +29,7 @@ import {
   TerminalIcon,
   WalletIcon,
 } from "@/components/ui/icons";
-import { balanceUsd, edgeBadge } from "@/lib/data";
+import type { EdgeBadge } from "@/lib/db/queries";
 import { usd } from "@/lib/format";
 
 type NavIcon = ComponentType<{ size?: number; className?: string }>;
@@ -89,8 +89,10 @@ interface ConsoleShellProps {
   breadcrumb?: string;
   actions?: ReactNode;
   variant?: "default" | "workspace";
-  /** Ledger-derived balance for pages that own it; defaults to the fixture. */
-  balance?: number;
+  /** Ledger head, so the sidebar and the wallet page cannot disagree. */
+  balance: number;
+  /** Nearest edge PoP, rendered in the chrome. */
+  edgeBadge: EdgeBadge;
   children: ReactNode;
 }
 
@@ -101,7 +103,8 @@ export default function ConsoleShell({
   breadcrumb,
   actions,
   variant = "default",
-  balance = balanceUsd,
+  balance,
+  edgeBadge,
   children,
 }: ConsoleShellProps) {
   const pathname = usePathname();

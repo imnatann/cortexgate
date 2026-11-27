@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import InlineNotice from "@/components/ui/InlineNotice";
-import { modelById, monthlyPlanUsd, starterGrantUsd } from "@/lib/data";
+import { monthlyPlanUsd, starterGrantUsd, type Model } from "@/lib/data";
 import { compactTokens, usd } from "@/lib/format";
 
 const AMOUNTS = [5, 25, 100, 500];
@@ -14,7 +14,11 @@ const YIELD_MODELS = [
   "deepseek/deepseek-v4",
 ];
 
-export default function TopUpEstimator() {
+export default function TopUpEstimator({
+  modelById,
+}: {
+  modelById: Record<string, Model>;
+}) {
   const [amount, setAmount] = useState(25);
   const [rail, setRail] = useState(RAILS[0]);
   const [confirmed, setConfirmed] = useState(false);
@@ -82,7 +86,8 @@ export default function TopUpEstimator() {
         <div className="lp-yield-grid" role="group" aria-labelledby="topup-yield-label">
           {YIELD_MODELS.map((id) => {
             const model = modelById[id];
-            const tokens = (amount / model.poolIn) * 1_000_000;
+            if (!model) return null;
+            const tokens = model.poolIn ? (amount / model.poolIn) * 1_000_000 : 0;
             return (
               <div className="lp-yield" key={id}>
                 <span className="lp-yield-name">{model.name}</span>

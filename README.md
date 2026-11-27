@@ -2,12 +2,12 @@
 
 Pay-as-you-go multi-LLM gateway and pooled inference marketplace, built as a Next.js 16 App Router
 site. Every metric, rate, balance, key and trace is a typed fixture in `lib/data.ts` — except the six
-server-side routes, which can optionally read Postgres; every interaction is local React state.
+data routes, which can optionally read Postgres; every interaction is local React state.
 This is a concept interface, not a billing system: no payment rail, no auth provider, no live model
 call.
 
 Status: builds green. `npm run typecheck` and `npm run build` both exit 0 and the build renders
-23 routes (17 prerendered, 6 dynamic). The app needs nothing on the machine besides Node.
+23 routes (12 prerendered, 11 dynamic). The app needs nothing on the machine besides Node.
 
 ## Run
 
@@ -20,31 +20,35 @@ npm run typecheck  # tsc --noEmit
 ```
 
 Node 20+ required. Nothing else is needed: with no environment file the site runs entirely on the
-fixtures. A local Postgres database can back the six server-side routes; see below. `NEXT_PUBLIC_SITE_URL`
+fixtures. A local Postgres database can back the eleven data routes; see below. `NEXT_PUBLIC_SITE_URL`
 optionally overrides the canonical origin used for metadata, sitemap and absolute links; it defaults
 to `https://cortexgate.ai`.
 
 ## Database (optional)
 
-The site runs with zero setup. With no `DATABASE_URL`, all six server-side routes render from the
-fixtures in `lib/data.ts`. A Postgres database can hold the whole console dataset, and six
-routes read it: `/dashboard`, `/logs`, `/models`, `/publisher`, `/status` and `/wallet`. The other
-seventeen routes are fixture-only.
+The site runs with zero setup. With no `DATABASE_URL`, every route renders from the fixtures in
+`lib/data.ts`. A Postgres database can hold the whole dataset, and eleven routes read it: `/`,
+`/auth`, `/combos`, `/dashboard`, `/keys`, `/logs`, `/models`, `/playground`, `/publisher`,
+`/status` and `/wallet`. The other twelve are static pages with no table data in them.
 
 What it stores: eleven tables. `providers` (twelve pools) and `models` (twenty catalog entries) are the
 model orderbook. `combos` and `combo_steps` are the fallback chains, one step row per position.
 `traces` holds request traces, `ledger_entries` the wallet ledger, `publisher_nodes` the capacity
 nodes, `pops` the edge points of presence, `status_regions` the per-region uptime rows,
 `policy_rows` the routing policies and `api_keys` the key list. Everything else — scalar aggregates
-(`balanceUsd`, `publisherKpi`, `statusHeadline`, `edgeBadge`, `dashboardKpi`, `keysSpendTotal` and
+(`balanceUsd`, `publisherKpi`, `statusHeadline`, `dashboardKpi`, `keysSpendTotal` and
 friends) and the chart series — stays a typed fixture in `lib/data.ts`, because none of them is a
-row in any table. `/playground`, `/combos`, `/keys`, `/docs`, `/auth`, the landing page and the
-legal pages still render fixtures. There is still no auth, no payment rail and no live model call
-either way.
+row in any table. `traceWaterfall` is the one exception worth naming: it describes a single request
+by id and is used only when that request is present in `traces`. There is still no auth, no payment
+rail and no live model call either way.
 
 `DATABASE_URL` is the only variable this path needs, and it is read at request time, so the build
-needs no secret. The six routes read server-side and are `force-dynamic`; the other seventeen stay
-prerendered.
+needs no secret. The eleven data routes read server-side and are `force-dynamic`; the other twelve
+stay prerendered.
+
+The console chrome reads the database too: the sidebar balance is the ledger head and the edge chip
+is the SGP-01 PoP, both derived in `getConsoleData()` and passed into `ConsoleShell`, so no page can
+show a balance that disagrees with `/wallet`.
 
 ```bash
 npm run db:generate   # drizzle-kit generate: write SQL from lib/db/schema.ts into drizzle/
@@ -77,10 +81,10 @@ With `DATABASE_URL` unset, `getConsoleData()` in `lib/db/queries.ts` returns the
 `source: "fixtures"`; it is request-cached, so a page and its children share one load, and it loads
 all eleven tables. When the variable is set, the same function queries Postgres and maps rows back
 to the `Model`, `Provider`, `Combo`, `Trace` and other types the fixtures use; query errors are not
-caught, so a configured-but-broken database fails loudly. `getOrderbook()` is a thin wrapper over
-it, so `/models` behaves as before. Three values stopped being fixture constants: the wallet balance
-comes from the ledger head (`ledger[0].balanceAfter`), publisher node counts from the loaded rows,
-and the status pool total from the sum of loaded providers. Every money column is `bigint` micro-USD
+caught, so a configured-but-broken database fails loudly. Four values stopped being fixture
+constants: the wallet balance comes from the ledger head (`ledger[0].balanceAfter`), publisher node
+counts from the loaded rows, the status pool total from the sum of loaded providers, and the sidebar
+balance and edge chip from the same loader. Every money column is `bigint` micro-USD
 (`pool_in_micros` and friends), so the int4 ceiling of $2,147 is gone;
 `lib/db/map.ts` converts to and from the USD rates the `Model` type exposes. Display-only date and
 time columns (`traces.time`, `ledger_entries.date`, `api_keys.last_used`, `api_keys.created_at`)
@@ -110,7 +114,7 @@ library, no icon package and no chart library: charts and icons are hand-built c
 
 ## Routes
 
-The build renders 23 routes: 17 sitemap pages (11 prerendered, 6 dynamic), 5 metadata routes, and
+The build renders 23 routes: 17 sitemap pages (6 prerendered, 11 dynamic), 5 metadata routes, and
 `/_not-found`.
 
 | Route | Shell | What it is |
@@ -281,7 +285,7 @@ says "Daylight and Graphite" where all five themes work.
 | Gate | Pass condition | Last result |
 |---|---|---|
 | `npm run typecheck` | exit 0, no errors | 0 |
-| `npm run build` | exit 0, 23 routes (17 static, 6 dynamic) | 0, 23 routes |
+| `npm run build` | exit 0, 23 routes (12 static, 11 dynamic) | 0, 23 routes |
 | Browser sweep | 5 themes x 17 pages x 4 viewports: no overflow, one `h1`, no leaked radius, no console errors | 340 cells, 0 findings |
 | Route smoke | every page and metadata route responds 200, unknown path 404 | pass |
 

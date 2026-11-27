@@ -1,9 +1,9 @@
 # Progress
 
 CortexGate is a concept interface for a pay-as-you-go multi-LLM gateway and pooled inference
-marketplace: a Next.js 16 App Router site whose figures are typed fixtures in `lib/data.ts` and
-whose interactions are local state. The only server-side path is the optional Postgres read behind
-the six server-side routes; there is no live model call.
+marketplace: a Next.js 16 App Router site whose interactions are local state. Eleven routes read an
+optional Postgres database through one loader; scalar aggregates and chart series remain typed
+fixtures in `lib/data.ts`. There is no live model call.
 
 Markdown in this directory is the source of truth. `THEME_SPEC.md` is authoritative for tokens,
 `CONSOLE_SPEC.md` for the console shell, `README.md` for routes and structure.
@@ -275,15 +275,62 @@ clean, `next build` exit 0 with 23 routes, `db:seed` loaded every table, and `ne
 200 for all eight routes with 12 provider cards, 12 uptime rows, 24 publisher nodes and 21 model
 rows rendered.
 
+### Every route reads the database
+
+The remaining routes now load through `getConsoleData()`: `/keys`, `/combos`, `/playground`, the
+landing page `/`, and `/auth`. Eleven routes are dynamic; the twelve static ones (`/about`,
+`/contact`, `/docs`, `/privacy`, `/refund-policy`, `/terms` and the metadata routes) hold no table
+data.
+
+What moved into props rather than staying a fixture import:
+
+- `/keys` — `apiKeys`, `policyRows` and `combos`; the key form's route options are built from the
+  loaded combos, so a combo added to the database is selectable immediately.
+- `/combos` — `combos` and `models`. `blendRates()` used to read the fixture `modelById` from module
+  scope; it now takes the map as an argument, which also fixed `ComboList` and `ChainEditor` (both
+  still imported the fixture map, so a database with different model ids would have shown fixture
+  names and fixture blended rates).
+- `/playground` — `combos` and `models`; the two panes seed from the loaded routes instead of two
+  hard-coded fixture ids, and a missing model falls into the existing idle state.
+- `/` — `models`, `combos`, `providers`, `pops`, `traces` and `policyRows` across seven landing
+  components. `edgeBadge` is derived from the SGP-01 PoP, and the hero discount is the max over the
+  loaded models.
+- `/auth` — the pool-node ticker, from the sum of loaded providers.
+
+`getOrderbook()` was deleted: `/models` was its last caller, and an unused wrapper over
+`getConsoleData()` is dead weight. The `Orderbook` interface folded into `ConsoleData`.
+
+Two inconsistencies the wiring exposed, both fixed rather than documented:
+
+- `ConsoleShell` defaulted its sidebar balance to the `balanceUsd` fixture and its edge chip to the
+  `edgeBadge` fixture, so every page except `/wallet` showed a hard-coded balance. Both are now
+  required props, derived once in `getConsoleData()` (`balance` from the ledger head, `edgeBadge`
+  from the SGP-01 pop), and threaded through the three client components that render the shell. The
+  `edgeBadge` fixture is gone; a required prop cannot drift the way a default can.
+- `TopUpTerminal` computed its yield range from two hard-coded fixture model ids. It now takes
+  `models` and uses the cheapest and priciest input rate in the loaded catalog, labelled with those
+  models' names.
+
+Verification: `npm run typecheck` clean; `next build` exit 0 with 23 routes, 11 `ƒ (Dynamic)` and 12
+prerendered; all 17 sitemap routes returned 200 against the local cluster. Rendering parity checked
+by diffing the visible text of `/`, `/auth`, `/combos`, `/keys`, `/models` and `/playground` between
+`DATABASE_URL` set and unset — byte-identical, which is expected because the database is seeded from
+those fixtures. That the pages actually read the database was proved separately: setting
+`pops.p99_ms` to 9.9 and raising the ledger head by one dollar made `/keys` render an edge chip of
+`9.9` and a sidebar balance of `$49.72` while `/wallet` agreed; re-seeding restored 3.6 and 48.72.
+An empty migrated database was also served: all eleven data routes returned 200 with no `NaN`,
+`Infinity` or `[object Object]` in the visible text, each showing its own empty state.
+
 ## Open items
 
 - `CONSOLE_SPEC.md` section 1 is stale (two themes, `cg-theme`).
 - Screenshots live only in `/tmp/ship`; nothing is committed.
 - There is no automated test suite; the dataset generators (`buildTraceHistory`, `buildLedger`) are
   guarded only by the one-off checks recorded above, not by a test.
-- The non-console routes (`/`, `/auth`, `/docs`, `/keys`, `/combos`, `/playground`, the legal pages)
-  are still fixture-only; scalar aggregates and chart series stay fixtures even on the six wired
-  routes, because they are not table rows.
+- Scalar aggregates and chart series stay fixtures even on the wired routes, because they are not
+  table rows; only `/about`, `/contact`, `/docs` and the legal pages hold no data at all.
+- Nothing is written back to the database from the UI: creating a key, saving a combo, pausing a
+  node and simulating a deposit are all local React state that a reload discards.
 - The local cluster's data lives only in `.pgdata/`, which is gitignored and unbacked; losing that
   directory means re-running `db:migrate && db:seed`.
 - There is no integration test against a real database. The loader's invariants are still checked

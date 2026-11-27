@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { combos, edgeBadge, modelById } from "@/lib/data";
+import type { Combo, Model } from "@/lib/data";
 import { classNames, ms } from "@/lib/format";
 
 type Mode = "healthy" | "429" | "latency";
@@ -10,14 +10,6 @@ interface NodeState {
   label: string;
   tone: "active" | "warm" | "idle" | "alert";
 }
-
-const combo = combos[0];
-
-const steps = combo.steps.map((step) => ({
-  role: step.role,
-  trigger: step.trigger,
-  model: modelById[step.modelId],
-}));
 
 function stateFor(index: number, mode: Mode): NodeState {
   if (mode === "healthy") {
@@ -35,19 +27,31 @@ function stateFor(index: number, mode: Mode): NodeState {
   return { label: "READY", tone: "idle" };
 }
 
-const TELEMETRY: Record<Mode, { status: string; switchMs: number }> = {
-  healthy: { status: "HEALTHY", switchMs: edgeBadge.ms },
-  "429": { status: "FAILOVER", switchMs: edgeBadge.ms },
-  latency: { status: "HEDGED", switchMs: steps[0].model.ttftMs },
-};
-
 const NODE_Y = [8, 100, 192];
 const NODE_H = 50;
 const NODE_CENTER = NODE_Y.map((y) => y + NODE_H / 2);
 
-export default function RoutingDiagram() {
+export default function RoutingDiagram({
+  combos,
+  modelById,
+  edgeBadge,
+}: {
+  combos: Combo[];
+  modelById: Record<string, Model>;
+  edgeBadge: { pop: string; ms: number };
+}) {
   const [mode, setMode] = useState<Mode>("healthy");
-  const telemetry = TELEMETRY[mode];
+  const combo = combos[0];
+  const steps = (combo?.steps ?? []).flatMap((step) => {
+    const model = modelById[step.modelId];
+    return model ? [{ role: step.role, trigger: step.trigger, model }] : [];
+  });
+  const telemetry: Record<Mode, { status: string; switchMs: number }> = {
+    healthy: { status: "HEALTHY", switchMs: edgeBadge.ms },
+    "429": { status: "FAILOVER", switchMs: edgeBadge.ms },
+    latency: { status: "HEDGED", switchMs: steps[0]?.model.ttftMs ?? 0 },
+  };
+  const current = telemetry[mode];
   const states = steps.map((_, index) => stateFor(index, mode));
 
   return (
@@ -83,9 +87,9 @@ export default function RoutingDiagram() {
         className="lp-route-svg"
         viewBox="0 0 620 250"
         role="img"
-        aria-label={`Routing diagram. Your app reaches the CortexGate edge, then ${combo.slug} dispatches to ${steps
+        aria-label={`Routing diagram. Your app reaches the CortexGate edge, then ${combo?.slug ?? ""} dispatches to ${steps
           .map((step) => `${step.model.name} as ${step.role.toLowerCase()} in state ${stateFor(steps.indexOf(step), mode).label.toLowerCase()}`)
-          .join(", ")}. Edge status ${telemetry.status.toLowerCase()}.`}
+          .join(", ")}. Edge status ${current.status.toLowerCase()}.`}
       >
         <g>
           <rect className="lp-box" x="8" y="100" width="110" height="50" rx="8" />
@@ -166,11 +170,11 @@ export default function RoutingDiagram() {
 
       <div className="lp-telemetry" role="status" aria-live="polite">
         <span className={classNames("lp-telemetry-status", mode !== "healthy" && "is-alert")}>
-          STATUS {telemetry.status}
+          STATUS {current.status}
         </span>
-        <span>SWITCH TIME {ms(telemetry.switchMs)}</span>
+        <span>SWITCH TIME {ms(current.switchMs)}</span>
         <span>DROPPED 0</span>
-        <span>CACHE {combo.cacheHitPct}% HIT</span>
+        <span>CACHE {combo?.cacheHitPct ?? 0}% HIT</span>
       </div>
     </article>
   );

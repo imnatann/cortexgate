@@ -3,7 +3,7 @@ import ConsoleShell from "@/components/console/ConsoleShell";
 import InlineNotice from "@/components/ui/InlineNotice";
 import OrderbookTable from "@/components/models/OrderbookTable";
 import { catalogModelCount } from "@/lib/data";
-import { getOrderbook } from "@/lib/db/queries";
+import { getConsoleData } from "@/lib/db/queries";
 import { pct } from "@/lib/format";
 import styles from "./models.module.css";
 
@@ -21,7 +21,7 @@ function formatInt(value: number): string {
 }
 
 export default async function ModelsPage() {
-  const { models, providers } = await getOrderbook();
+  const { models, providers, balance, edgeBadge } = await getConsoleData();
   const poolNodes = providers.reduce((sum, provider) => sum + provider.poolNodes, 0);
   const healthyPct =
     poolNodes > 0
@@ -34,7 +34,13 @@ export default async function ModelsPage() {
     : 0;
 
   return (
-    <ConsoleShell active="/models" variant="workspace" title="Frontier models, cleared per token">
+    <ConsoleShell
+      active="/models"
+      variant="workspace"
+      title="Frontier models, cleared per token"
+      balance={balance}
+      edgeBadge={edgeBadge}
+    >
       <div className={styles.page}>
         <header className={styles.pageHead}>
           <div className={styles.pageHeadText}>

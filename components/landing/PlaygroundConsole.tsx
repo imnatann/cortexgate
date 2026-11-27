@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import Tabs from "@/components/ui/Tabs";
 import Toggle from "@/components/ui/Toggle";
 import CopyButton from "@/components/ui/CopyButton";
-import { combos, edgeBadge, modelById, models, playgroundPresets } from "@/lib/data";
+import { playgroundPresets, type Combo, type Model } from "@/lib/data";
 import { classNames, ms, pct, usd } from "@/lib/format";
 import { group } from "./format";
 
@@ -16,10 +16,22 @@ const VIEWS = [
   { id: "raw", label: "Raw JSON" },
 ];
 
-export default function PlaygroundConsole() {
+export default function PlaygroundConsole({
+  combos,
+  models,
+  edgeBadge,
+}: {
+  combos: Combo[];
+  models: Model[];
+  edgeBadge: { pop: string; ms: number };
+}) {
+  const modelById = useMemo(
+    () => Object.fromEntries(models.map((model) => [model.id, model])),
+    [models],
+  );
   const [view, setView] = useState<ViewId>("single");
   const [presetId, setPresetId] = useState(playgroundPresets[0].id);
-  const [routeId, setRouteId] = useState(combos[0].slug);
+  const [routeId, setRouteId] = useState(combos[0]?.slug ?? "");
   const [prompt, setPrompt] = useState(playgroundPresets[0].prompt);
   const [cache, setCache] = useState(true);
   const [progress, setProgress] = useState(0);
@@ -32,23 +44,23 @@ export default function PlaygroundConsole() {
   );
 
   const combo = combos.find((item) => item.slug === routeId);
-  const primary = combo ? modelById[combo.steps[0].modelId] : modelById[routeId];
+  const primary = combo ? modelById[combo.steps[0]?.modelId] : modelById[routeId];
   const primaryResponse = preset.responses[0];
   const secondResponse = preset.responses[1] ?? preset.responses[0];
   const body = primaryResponse.body;
 
   const cost = useMemo(() => {
-    const inputRate = primary.poolIn;
-    const outputRate = primary.poolOut;
+    const inputRate = primary?.poolIn ?? 0;
+    const outputRate = primary?.poolOut ?? 0;
     const cachedShare = cache ? 0.1 : 1;
     return (
       (preset.metrics.tokensIn * inputRate * cachedShare + preset.metrics.tokensOut * outputRate) /
       1_000_000
     );
-  }, [cache, preset.metrics.tokensIn, preset.metrics.tokensOut, primary.poolIn, primary.poolOut]);
+  }, [cache, preset.metrics.tokensIn, preset.metrics.tokensOut, primary?.poolIn, primary?.poolOut]);
 
-  const ttft = combo ? combo.avgTtftMs : primary.ttftMs;
-  const discount = combo ? combo.avgDiscountPct : primary.discount;
+  const ttft = combo ? combo.avgTtftMs : (primary?.ttftMs ?? 0);
+  const discount = combo ? combo.avgDiscountPct : (primary?.discount ?? 0);
 
   useEffect(() => {
     if (!streaming) return;
@@ -92,7 +104,7 @@ export default function PlaygroundConsole() {
   const rawPayload = {
     route: routeId,
     route_type: combo ? "combo" : "direct",
-    model: primary.name,
+    model: primary?.name ?? routeId,
     request: {
       model: routeId,
       stream: true,
@@ -103,7 +115,7 @@ export default function PlaygroundConsole() {
     },
     metrics: {
       ttft_ms: ttft,
-      output_tps: primary.speed,
+      output_tps: primary?.speed ?? 0,
       tokens_in: preset.metrics.tokensIn,
       tokens_out: preset.metrics.tokensOut,
       cost_usd: Number(cost.toFixed(6)),
@@ -271,7 +283,7 @@ export default function PlaygroundConsole() {
                   </span>
                   <span className="lp-terminal-metrics">
                     <span>TTFT {ms(ttft)}</span>
-                    <span>{primary.speed} tok/s</span>
+                    <span>{primary?.speed ?? 0} tok/s</span>
                     <span>{usd(cost, 4)}</span>
                     <span>-{pct(discount)} vs list</span>
                   </span>

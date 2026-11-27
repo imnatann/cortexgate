@@ -4,7 +4,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import CopyButton from "@/components/ui/CopyButton";
 import InlineNotice from "@/components/ui/InlineNotice";
 import StatusChip from "@/components/ui/StatusChip";
-import { modelById } from "@/lib/data";
+import type { Model } from "@/lib/data";
 import { classNames, compactTokens, shortHash, usd } from "@/lib/format";
 import styles from "@/app/wallet/wallet.module.css";
 
@@ -14,6 +14,7 @@ export interface DepositInput {
 }
 
 interface TopUpTerminalProps {
+  models: Model[];
   onDeposit: (deposit: DepositInput) => void;
 }
 
@@ -76,7 +77,7 @@ const PHASE_TEXT: Record<Exclude<Phase, "idle">, string> = {
   credited: "Credits are available and one ledger row was added below.",
 };
 
-export default function TopUpTerminal({ onDeposit }: TopUpTerminalProps) {
+export default function TopUpTerminal({ models, onDeposit }: TopUpTerminalProps) {
   const [preset, setPreset] = useState(25);
   const [custom, setCustom] = useState("");
   const [railId, setRailId] = useState(RAILS[0].id);
@@ -104,10 +105,12 @@ export default function TopUpTerminal({ onDeposit }: TopUpTerminalProps) {
   const locked = phase !== "idle";
   const canConfirm = amountValid && phase === "idle";
 
-  const claude = modelById["anthropic/claude-3.7-sonnet"];
-  const deepseek = modelById["deepseek/deepseek-v4"];
-  const claudeTokens = amountValid ? (amount / claude.poolIn) * 1_000_000 : 0;
-  const deepseekTokens = amountValid ? (amount / deepseek.poolIn) * 1_000_000 : 0;
+  // Cheapest and priciest input rates in the catalog, so the yield range tracks the real rows.
+  const byInput = [...models].sort((a, b) => a.poolIn - b.poolIn);
+  const cheapest = byInput[0];
+  const priciest = byInput[byInput.length - 1];
+  const claudeTokens = amountValid && priciest ? (amount / priciest.poolIn) * 1_000_000 : 0;
+  const deepseekTokens = amountValid && cheapest ? (amount / cheapest.poolIn) * 1_000_000 : 0;
 
   const reference = `SIM-${rail.id.toUpperCase()}-${Math.round(amount * 100)}`;
 
@@ -315,10 +318,10 @@ export default function TopUpTerminal({ onDeposit }: TopUpTerminalProps) {
                 {amountValid ? (
                   <>
                     <p className={styles.yieldLine}>
-                      <strong>{compactTokens(claudeTokens)}</strong> {claude.name} input tokens
+                      <strong>{compactTokens(claudeTokens)}</strong> {priciest?.name ?? "the priciest model"} input tokens
                     </p>
                     <p className={styles.yieldLine}>
-                      <strong>{compactTokens(deepseekTokens)}</strong> DeepSeek V4 input tokens
+                      <strong>{compactTokens(deepseekTokens)}</strong> {cheapest?.name ?? "the cheapest model"} input tokens
                     </p>
                     <p className={styles.fieldHint}>
                       Computed from {usd(amount)} and current pool input rates. Output tokens
@@ -347,10 +350,10 @@ export default function TopUpTerminal({ onDeposit }: TopUpTerminalProps) {
                 {amountValid ? (
                   <>
                     <p className={styles.yieldLine}>
-                      <strong>{compactTokens(claudeTokens)}</strong> {claude.name} input tokens
+                      <strong>{compactTokens(claudeTokens)}</strong> {priciest?.name ?? "the priciest model"} input tokens
                     </p>
                     <p className={styles.yieldLine}>
-                      <strong>{compactTokens(deepseekTokens)}</strong> DeepSeek V4 input tokens
+                      <strong>{compactTokens(deepseekTokens)}</strong> {cheapest?.name ?? "the cheapest model"} input tokens
                     </p>
                     <p className={styles.fieldHint}>
                       Computed from {usd(amount)} and current pool input rates. Output tokens

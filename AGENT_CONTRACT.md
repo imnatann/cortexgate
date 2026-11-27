@@ -58,7 +58,7 @@ PauseIcon, PlayIcon, RefreshIcon, WalletIcon, GaugeIcon, LockIcon, ServerIcon, C
 `models`, `modelById`, `providers`, `totalPoolNodes`, `combos`, `traces`,
 `balanceUsd`, `starterGrantUsd`, `monthlyPlanUsd`, `spend30dUsd`, `savedLifetimeUsd`,
 `savedLifetimePct`, `claudeTokensUnlocked`, `ledger`, `nodes`, `publisherKpi`, `pops`,
-`edgeBadge`, `statusHeadline`, `statusRegions`, `policyRows`, `traceWaterfall`, `keyRows`,
+`statusHeadline`, `statusRegions`, `policyRows`, `traceWaterfall`, `keyRows`,
 `keysSpendTotal`, `docsNav`, `docsSurfaces`, `playgroundPresets`, `faqs`, `hourlyLabels`,
 `tokenSeries`, `revenueSeries`, `latencySeries`, `publisherEarnings`, `dashboardKpi`.
 

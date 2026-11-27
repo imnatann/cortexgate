@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import ConsoleShell from "@/components/console/ConsoleShell";
+import type { EdgeBadge } from "@/lib/db/queries";
 import InlineNotice from "@/components/ui/InlineNotice";
 import StatusChip from "@/components/ui/StatusChip";
 import Tabs from "@/components/ui/Tabs";
@@ -15,6 +16,7 @@ import {
   spend30dUsd,
   starterGrantUsd,
   type LedgerRow,
+  type Model,
 } from "@/lib/data";
 import { classNames, compactTokens, pct, shortHash, usd } from "@/lib/format";
 import styles from "@/app/wallet/wallet.module.css";
@@ -69,7 +71,15 @@ function parseAmount(value: string): number {
   return Number.isFinite(parsed) ? parsed : Number.NaN;
 }
 
-export default function WalletView({ ledger }: { ledger: LedgerRow[] }) {
+export default function WalletView({
+  ledger,
+  models,
+  edgeBadge,
+}: {
+  ledger: LedgerRow[];
+  models: Model[];
+  edgeBadge: EdgeBadge;
+}) {
   const [balance, setBalance] = useState(ledger[0]?.balanceAfter ?? 0);
   const [rows, setRows] = useState<LedgerRow[]>(ledger);
   const [filter, setFilter] = useState<LedgerFilter>("all");
@@ -122,6 +132,7 @@ export default function WalletView({ ledger }: { ledger: LedgerRow[] }) {
       title="Credits Wallet"
       eyebrow="Pure pay-as-you-go · $0 monthly subscription"
       balance={balance}
+      edgeBadge={edgeBadge}
       actions={
         <Link className="btn btn-outline" href="/publisher">
           Publisher payouts
@@ -252,7 +263,7 @@ export default function WalletView({ ledger }: { ledger: LedgerRow[] }) {
           </p>
         </section>
 
-        <TopUpTerminal onDeposit={handleDeposit} />
+        <TopUpTerminal models={models} onDeposit={handleDeposit} />
       </div>
 
       <section className={styles.ledgerCard} aria-labelledby="ledger-heading">

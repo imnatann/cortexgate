@@ -9,7 +9,7 @@ A concept site for a pay-as-you-go multi-LLM gateway and pooled inference market
 Next.js App Router app. Every metric, rate, balance, key, trace, and payout is a typed fixture in
 `lib/data.ts`. A Postgres schema of eleven tables exists, and six routes read it through
 `lib/db/queries.ts`: `/dashboard`, `/logs`, `/models`, `/publisher`, `/status` and `/wallet`. Scalar
-aggregates and chart series stay fixtures, the other seventeen routes are fixture-only, and every
+aggregates and chart series stay fixtures, the remaining twelve routes are static pages with no table data, and every
 interaction is local React state. There is no auth, no payment rail, and no live model call;
 simulated behavior is labeled as simulated in context. With no `DATABASE_URL`, those six routes fall
 back to the fixtures too.
@@ -65,7 +65,7 @@ No Tailwind. No UI kit. No animation library. Styling is CSS Modules plus the gl
 | `components/ui/` | `Tabs`, `Toggle`, `CopyButton`, `Modal`, `Drawer`, `InlineNotice`, `StatusChip`, `SpendBar`, `CodeBlock`, `SearchDialog`, `ThemeSwitcher`, `icons.tsx`, `charts/` (`Sparkline`, `AreaChart`, `BarChart`) |
 | `components/<route>/` | Feature components, one folder per console/feature route: landing, auth, dashboard, models, playground, combos, keys, logs, wallet, publisher, docs, status |
 | `lib/` | `data.ts` (fixtures), `format.ts` (formatters), `seo.ts` (`SITE_NAME`, `SITE_URL`, `absoluteUrl`, `pageMetadata`), `themes.ts` (theme registry) |
-| `lib/db/` | `schema.ts` (Drizzle tables: `providers`, `models`, `combos`, `combo_steps`, `traces`, `ledger_entries`, `publisher_nodes`, `pops`, `status_regions`, `policy_rows`, `api_keys`), `map.ts` (row ↔ fixture types), `queries.ts` (the only network call: `getConsoleData`, plus the `getOrderbook` wrapper), `seed.ts` |
+| `lib/db/` | `schema.ts` (Drizzle tables: `providers`, `models`, `combos`, `combo_steps`, `traces`, `ledger_entries`, `publisher_nodes`, `pops`, `status_regions`, `policy_rows`, `api_keys`), `map.ts` (row ↔ fixture types), `queries.ts` (the only network call: `getConsoleData`), `seed.ts` |
 | `drizzle/` | Generated SQL migrations (`0000_sharp_shockwave.sql`, `0001_dazzling_landau.sql`) plus `meta/` |
 | `drizzle.config.ts` | drizzle-kit config; reads `DATABASE_URL` |
 | `public/` | Published static files: `AGENTS.md` (served at `/AGENTS.md`), `llms.txt` (served at `/llms.txt`), `deposit-qr.svg`. The `AGENTS.md` here is the agent brief for visitors, not this internal contract |
@@ -93,7 +93,7 @@ other 17 are prerendered and render fixtures.
 |---|---|---|
 | `/` | site header/footer | Landing: 3D warp hero, live routing console, architecture bento, credits estimator, FAQ |
 | `/dashboard` | console | Overview: KPIs, throughput chart, active combos, live trace table. Reads `getConsoleData()` server-side |
-| `/models` | console | Orderbook: search, category filters, sort, list-price toggle, model inspector. Reads the orderbook server-side (`getOrderbook`) |
+| `/models` | console | Orderbook: search, category filters, sort, list-price toggle, model inspector. Reads the orderbook server-side (`getConsoleData`) |
 | `/playground` | console | Arena: single, side-by-side and combo modes with simulated streaming |
 | `/combos` | console (via `CombosStudio`) | Studio: fallback chain editor, blended rate, routing and caching policy |
 | `/keys` | console | API keys: generate, rotate, revoke, spend caps, rate limits |
@@ -173,7 +173,7 @@ import the entities they are given — no `modelById` fixture import alongside a
 `lib/data.ts` value exports: `models`, `modelById`, `providers`,
 `totalPoolNodes`, `combos`, `traces`, `balanceUsd`, `starterGrantUsd`, `monthlyPlanUsd`,
 `spend30dUsd`, `savedLifetimeUsd`, `savedLifetimePct`, `claudeTokensUnlocked`, `ledger`, `nodes`,
-`publisherKpi`, `pops`, `edgeBadge`, `statusHeadline`, `statusRegions`, `policyRows`,
+`publisherKpi`, `statusHeadline`, `statusRegions`, `policyRows`,
 `traceWaterfall`, `keyRows`, `keysSpendTotal`, `docsNav`, `docsSurfaces`, `playgroundPresets`,
 `faqs`, `hourlyLabels`, `tokenSeries`, `revenueSeries`, `latencySeries`, `publisherEarnings`,
 `dashboardKpi`, `catalogModelCount`. It also exports the types `Model`, `Provider`, `Combo`,
@@ -199,7 +199,7 @@ a parallel fixture when a field exists.
 | Gate | Pass condition |
 |---|---|
 | `npm run typecheck` | Exit 0, no errors |
-| `npm run build` | Exit 0, every route rendered; the six server-side routes report `ƒ (Dynamic)`, the other 17 static |
+| `npm run build` | Exit 0, every route rendered; the eleven data routes report `ƒ (Dynamic)`, the other 12 static |
 | Browser check | Load the changed route at 1440, 1024, 768, 390; check both a light and a dark theme; keyboard focus, Escape on overlays, no horizontal overflow at 390 |
 
 Do not report a change as done on the strength of reading the code.

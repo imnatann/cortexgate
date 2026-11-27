@@ -13,5 +13,5 @@ export const metadata = seo.pageMetadata({
 
 export default async function PublisherPage() {
   const data = await getConsoleData();
-  return <PublisherView nodes={data.nodes} />;
+  return <PublisherView nodes={data.nodes} balance={data.balance} edgeBadge={data.edgeBadge} />;
 }

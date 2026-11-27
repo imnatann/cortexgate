@@ -3,7 +3,7 @@
 import { Fragment } from "react";
 import InlineNotice from "@/components/ui/InlineNotice";
 import CopyButton from "@/components/ui/CopyButton";
-import { modelById, models, type CachePolicy } from "@/lib/data";
+import type { CachePolicy, Model } from "@/lib/data";
 import { classNames, pct, usd } from "@/lib/format";
 import styles from "@/app/combos/combos.module.css";
 
@@ -30,7 +30,10 @@ export function stepWeight(index: number, total: number): number {
   return raw / sum;
 }
 
-export function blendRates(steps: ChainStep[]): { pool: number; list: number; discount: number } {
+export function blendRates(
+  steps: ChainStep[],
+  modelById: Record<string, Model>,
+): { pool: number; list: number; discount: number } {
   let pool = 0;
   let list = 0;
   steps.forEach((step, index) => {
@@ -49,6 +52,8 @@ export function roleLabel(index: number): string {
 }
 
 interface ChainEditorProps {
+  models: Model[];
+  modelById: Record<string, Model>;
   slug: string;
   steps: ChainStep[];
   dirty: boolean;
@@ -102,6 +107,8 @@ function RemoveIcon() {
 }
 
 export default function ChainEditor({
+  models,
+  modelById,
   slug,
   steps,
   dirty,
@@ -116,7 +123,7 @@ export default function ChainEditor({
   onDiscard,
   onTestFailover,
 }: ChainEditorProps) {
-  const { pool, list, discount } = blendRates(steps);
+  const { pool, list, discount } = blendRates(steps, modelById);
   const canAdd = steps.length < models.length;
 
   return (

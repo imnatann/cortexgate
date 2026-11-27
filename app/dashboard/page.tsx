@@ -24,6 +24,8 @@ export default async function DashboardPage() {
   return (
     <ConsoleShell
       active="/dashboard"
+      balance={data.balance}
+      edgeBadge={data.edgeBadge}
       title="Gateway overview"
       eyebrow="Console"
       breadcrumb="Console / Overview"

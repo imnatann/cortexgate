@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import Tabs from "@/components/ui/Tabs";
 import ArenaPane, {
   type ArenaStatus,
@@ -12,7 +12,7 @@ import SettingsRail, {
   type GuardrailKey,
   type GuardrailState,
 } from "@/components/playground/SettingsRail";
-import { combos, modelById, models, playgroundPresets, type Combo, type Model } from "@/lib/data";
+import { playgroundPresets, type Combo, type Model } from "@/lib/data";
 import { classNames, ms, pct, usd } from "@/lib/format";
 import styles from "@/app/playground/playground.module.css";
 
@@ -48,6 +48,11 @@ interface SessionTotals {
   saved: number;
 }
 
+interface Route {
+  combo: Combo | undefined;
+  model: Model | undefined;
+}
+
 const IDLE_PANE: PaneRuntime = { text: "", status: "idle", language: "md" };
 const CHARS_PER_SECOND = 340;
 
@@ -71,7 +76,17 @@ function maskPii(value: string): { text: string; count: number } {
   return { text, count };
 }
 
-export default function PlaygroundWorkspace() {
+export default function PlaygroundWorkspace({
+  combos,
+  models,
+}: {
+  combos: Combo[];
+  models: Model[];
+}) {
+  const modelById = useMemo<Record<string, Model>>(
+    () => Object.fromEntries(models.map((model) => [model.id, model])),
+    [models],
+  );
   const [mode, setMode] = useState<Mode>("split");
   const [presetId, setPresetId] = useState(playgroundPresets[0].id);
   const [systemPrompt, setSystemPrompt] = useState(playgroundPresets[0].systemPrompt);
@@ -85,8 +100,9 @@ export default function PlaygroundWorkspace() {
     pii: true,
     schema: false,
   });
-  const [selectA, setSelectA] = useState("anthropic/claude-3.7-sonnet");
-  const [selectB, setSelectB] = useState("deepseek/deepseek-v4");
+  // Seed from the loaded routes, so a database with different ids still starts on a real pane.
+  const [selectA, setSelectA] = useState(combos[0]?.slug ?? models[0]?.id ?? "");
+  const [selectB, setSelectB] = useState(combos[1]?.slug ?? models[1]?.id ?? "");
   const [panes, setPanes] = useState<{ a: PaneRuntime; b: PaneRuntime }>({
     a: IDLE_PANE,
     b: IDLE_PANE,
@@ -138,17 +154,17 @@ export default function PlaygroundWorkspace() {
     if (!match) return;
     const id = decodeURIComponent(match[1]);
     if (models.some((entry) => entry.id === id)) setSelectA(id);
-  }, []);
+  }, [models]);
 
   const preset = playgroundPresets.find((entry) => entry.id === presetId) ?? playgroundPresets[0];
   const comboA = combos.find((entry) => entry.slug === selectA);
   const comboB = combos.find((entry) => entry.slug === selectB);
 
-  function resolveRoute(key: PaneKey) {
+  function resolveRoute(key: PaneKey): Route {
     const selection = key === "a" ? selectA : selectB;
     const combo = mode === "combo" ? combos.find((entry) => entry.slug === selection) : undefined;
-    const modelId = combo ? combo.steps[0].modelId : selection;
-    return { combo, model: modelById[modelId] ?? models[0] };
+    const modelId = combo ? combo.steps[0]?.modelId : selection;
+    return { combo, model: modelId ? modelById[modelId] : undefined };
   }
 
   const routeA = resolveRoute("a");
@@ -172,8 +188,9 @@ export default function PlaygroundWorkspace() {
     ),
   );
 
-  function estimate(route: { model: Model }) {
+  function estimate(route: Route) {
     const { model } = route;
+    if (!model) return { pool: 0, list: 0, saved: 0 };
     const pool = (inputTokens / 1e6) * model.poolIn + (outputTokens / 1e6) * model.poolOut;
     const list = (inputTokens / 1e6) * model.listIn + (outputTokens / 1e6) * model.listOut;
     return { pool, list, saved: Math.max(0, list - pool) };
@@ -185,16 +202,18 @@ export default function PlaygroundWorkspace() {
   const savedPct =
     totals.burn + totals.saved > 0
       ? (totals.saved / (totals.burn + totals.saved)) * 100
-      : routeA.model.discount;
+      : routeA.model?.discount ?? 0;
 
-  function headersFor(key: PaneKey, route: { model: Model }): HeaderRow[] {
+  function headersFor(key: PaneKey, route: Route): HeaderRow[] {
+    const { model } = route;
+    if (!model) return [];
     return [
       { name: "x-cortexgate-pop", value: key === "a" ? "SGP-01" : "IAD-02" },
       {
         name: "x-cortexgate-cache",
-        value: strategy === "sticky-cache" || route.model.cache !== "None" ? "HIT" : "MISS",
+        value: strategy === "sticky-cache" || model.cache !== "None" ? "HIT" : "MISS",
       },
-      { name: "x-cortexgate-savings", value: pct(route.model.discount, 0) },
+      { name: "x-cortexgate-savings", value: pct(model.discount, 0) },
       { name: "x-cortexgate-route", value: STRATEGY_LABEL[strategy] ?? strategy },
       { name: "x-cortexgate-retention", value: guardrails.retention ? "none" : "24h" },
       { name: "x-cortexgate-pii", value: guardrails.pii ? "redacted" : "off" },
@@ -204,14 +223,16 @@ export default function PlaygroundWorkspace() {
   }
 
   function traceFor(
-    route: { combo: Combo | undefined; model: Model },
+    route: Route,
     est: { pool: number; list: number; saved: number },
   ): TraceRow[] {
-    const ttft = route.combo ? route.combo.avgTtftMs : route.model.ttftMs;
-    const streamMs = (outputTokens / Math.max(1, route.model.speed)) * 1000;
+    const { model } = route;
+    if (!model) return [];
+    const ttft = route.combo ? route.combo.avgTtftMs : model.ttftMs;
+    const streamMs = (outputTokens / Math.max(1, model.speed)) * 1000;
     return [
-      { label: "Route", value: route.combo ? route.combo.slug : route.model.id },
-      { label: "Upstream", value: route.model.provider },
+      { label: "Route", value: route.combo ? route.combo.slug : model.id },
+      { label: "Upstream", value: model.provider },
       { label: "First token", value: ms(ttft) },
       { label: "Stream", value: ms(streamMs) },
       { label: "Tokens", value: `${inputTokens} in / ${outputTokens} out` },
@@ -277,11 +298,12 @@ export default function PlaygroundWorkspace() {
     rafRef.current = next.length > 0 ? requestAnimationFrame(tick) : null;
   }
 
-  function buildSpec(key: PaneKey): StreamSpec {
+  function buildSpec(key: PaneKey): StreamSpec | null {
     const route = key === "a" ? routeA : routeB;
+    if (!route.model) return null;
     const est = key === "a" ? estimateA : estimateB;
     const index = key === "a" ? 0 : 1;
-    const exact = preset.responses.find((entry) => entry.modelId === route.model.id);
+    const exact = preset.responses.find((entry) => entry.modelId === route.model?.id);
     const chosen = exact ?? preset.responses[index % preset.responses.length];
     const target = chosen.body;
 
@@ -303,8 +325,12 @@ export default function PlaygroundWorkspace() {
   function runPanes(keys: PaneKey[]) {
     if (prompt.trim().length === 0) return;
 
+    const specs = keys
+      .map((key) => buildSpec(key))
+      .filter((spec): spec is StreamSpec => spec !== null);
+    if (specs.length === 0) return;
+
     stopEverything();
-    const specs = keys.map((key) => buildSpec(key));
 
     if (reduced) {
       setPanes((prev) => {
@@ -360,11 +386,11 @@ export default function PlaygroundWorkspace() {
     setMode(nextMode);
     setPanes({ a: IDLE_PANE, b: IDLE_PANE });
     if (nextMode === "combo") {
-      setSelectA(combos[0].slug);
-      setSelectB((combos[1] ?? combos[0]).slug);
+      setSelectA(combos[0]?.slug ?? "");
+      setSelectB((combos[1] ?? combos[0])?.slug ?? "");
     } else {
-      setSelectA(models[0].id);
-      setSelectB(models[1].id);
+      setSelectA(models[0]?.id ?? "");
+      setSelectB(models[1]?.id ?? "");
     }
   }
 
@@ -401,8 +427,8 @@ export default function PlaygroundWorkspace() {
       prompt,
       settings: { strategy, temperature, maxTokens, topP, guardrails },
       routes: {
-        a: { selection: selectA, model: routeA.model.id, cost: estimateA.pool },
-        b: { selection: selectB, model: routeB.model.id, cost: estimateB.pool },
+        a: { selection: selectA, model: routeA.model?.id ?? "", cost: estimateA.pool },
+        b: { selection: selectB, model: routeB.model?.id ?? "", cost: estimateB.pool },
       },
       responses: { a: panes.a, b: panes.b },
       headers: { a: headersFor("a", routeA), b: headersFor("b", routeB) },
@@ -580,18 +606,20 @@ export default function PlaygroundWorkspace() {
               <ArenaPane
                 paneLabel="Pane A"
                 assistantLabel={
-                  routeA.combo ? `${routeA.combo.slug} (${routeA.model.name})` : routeA.model.name
+                  routeA.combo
+                    ? `${routeA.combo.slug} (${routeA.model?.name ?? "no model"})`
+                    : routeA.model?.name ?? "No model selected"
                 }
                 options={paneOptions}
                 value={selectA}
                 onSelect={setSelectA}
                 poolBadge={
-                  routeA.combo ? "COMBO ROUTE" : routeA.model.nodes >= 800 ? "ACTIVE POOL" : "DIRECT POOL"
+                  routeA.combo ? "COMBO ROUTE" : (routeA.model?.nodes ?? 0) >= 800 ? "ACTIVE POOL" : "DIRECT POOL"
                 }
                 routeLabel={STRATEGY_LABEL[strategy] ?? strategy}
                 metrics={{
-                  ttftMs: routeA.combo ? routeA.combo.avgTtftMs : routeA.model.ttftMs,
-                  speed: routeA.model.speed,
+                  ttftMs: routeA.combo ? routeA.combo.avgTtftMs : routeA.model?.ttftMs ?? 0,
+                  speed: routeA.model?.speed ?? 0,
                   cost: estimateA.pool,
                 }}
                 prompt={shownPrompt}
@@ -610,18 +638,20 @@ export default function PlaygroundWorkspace() {
                 <ArenaPane
                   paneLabel="Pane B"
                   assistantLabel={
-                    routeB.combo ? `${routeB.combo.slug} (${routeB.model.name})` : routeB.model.name
+                    routeB.combo
+                      ? `${routeB.combo.slug} (${routeB.model?.name ?? "no model"})`
+                      : routeB.model?.name ?? "No model selected"
                   }
                   options={paneOptions}
                   value={selectB}
                   onSelect={setSelectB}
                   poolBadge={
-                    routeB.combo ? "COMBO ROUTE" : routeB.model.nodes >= 800 ? "ACTIVE POOL" : "DIRECT POOL"
+                    routeB.combo ? "COMBO ROUTE" : (routeB.model?.nodes ?? 0) >= 800 ? "ACTIVE POOL" : "DIRECT POOL"
                   }
                   routeLabel={STRATEGY_LABEL[strategy] ?? strategy}
                   metrics={{
-                    ttftMs: routeB.combo ? routeB.combo.avgTtftMs : routeB.model.ttftMs,
-                    speed: routeB.model.speed,
+                    ttftMs: routeB.combo ? routeB.combo.avgTtftMs : routeB.model?.ttftMs ?? 0,
+                    speed: routeB.model?.speed ?? 0,
                     cost: estimateB.pool,
                   }}
                   prompt={shownPrompt}

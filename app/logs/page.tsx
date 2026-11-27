@@ -18,6 +18,8 @@ export default async function LogsPage() {
   return (
     <ConsoleShell
       active="/logs"
+      balance={data.balance}
+      edgeBadge={data.edgeBadge}
       eyebrow="Console / Developer"
       title="Request logs"
       breadcrumb="Console / Request logs"

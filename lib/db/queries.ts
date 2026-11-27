@@ -40,13 +40,19 @@ import {
 } from "./map";
 import * as schema from "./schema";
 
-export interface Orderbook {
+export interface EdgeBadge {
+  pop: string;
+  ms: number;
+}
+
+export interface ConsoleData {
   models: Model[];
   providers: Provider[];
   source: "database" | "fixtures";
-}
-
-export interface ConsoleData extends Orderbook {
+  /** Ledger head, so the sidebar and the wallet page cannot disagree. */
+  balance: number;
+  /** Nearest edge PoP, shown in the console chrome. */
+  edgeBadge: EdgeBadge;
   combos: Combo[];
   traces: Trace[];
   ledger: LedgerRow[];
@@ -70,6 +76,11 @@ export function getDb(): Db | null {
 }
 
 const FIXTURES: ConsoleData = {
+  balance: LEDGER[0]?.balanceAfter ?? 0,
+  edgeBadge: {
+    pop: (POPS.find((pop) => pop.code === "SGP-01") ?? POPS[0])?.code ?? "",
+    ms: (POPS.find((pop) => pop.code === "SGP-01") ?? POPS[0])?.p99Ms ?? 0,
+  },
   models: MODELS,
   providers: PROVIDERS,
   combos: COMBOS,
@@ -117,22 +128,23 @@ export const getConsoleData = cache(async (): Promise<ConsoleData> => {
     stepsByCombo.set(row.comboId, steps);
   }
 
+  const pops = popRows.map(toPop);
+  const ledger = ledgerRows.map(toLedger);
+  const edgePop = pops.find((pop) => pop.code === "SGP-01") ?? pops[0];
+
   return {
+    balance: ledger[0]?.balanceAfter ?? 0,
+    edgeBadge: { pop: edgePop?.code ?? "", ms: edgePop?.p99Ms ?? 0 },
     models: modelRows.map(toModel),
     providers: providerRows.map(toProvider),
     combos: comboRows.map((row) => toCombo(row, stepsByCombo.get(row.id) ?? [])),
     traces: traceRows.map(toTrace),
-    ledger: ledgerRows.map(toLedger),
+    ledger,
     nodes: nodeRows.map(toNode),
-    pops: popRows.map(toPop),
+    pops,
     statusRegions: regionRows.map(toStatusRegion),
     policyRows: policyResult.map(toPolicy),
     apiKeys: keyRows.map(toKey),
     source: "database",
   };
 });
-
-export async function getOrderbook(): Promise<Orderbook> {
-  const { models, providers, source } = await getConsoleData();
-  return { models, providers, source };
-}

@@ -1,7 +1,7 @@
 "use client";
 
 import CopyButton from "@/components/ui/CopyButton";
-import { modelById } from "@/lib/data";
+import type { Model } from "@/lib/data";
 import { classNames, compactTokens, pct } from "@/lib/format";
 import type { ChainStep } from "@/components/combos/ChainEditor";
 import styles from "@/app/combos/combos.module.css";
@@ -18,11 +18,12 @@ export interface LibraryCombo {
 
 interface ComboListProps {
   combos: LibraryCombo[];
+  modelById: Record<string, Model>;
   selectedId: string;
   onSelect: (id: string) => void;
 }
 
-export default function ComboList({ combos, selectedId, onSelect }: ComboListProps) {
+export default function ComboList({ combos, modelById, selectedId, onSelect }: ComboListProps) {
   return (
     <section className={styles.listCard} aria-label="Saved combos">
       <div className={styles.listHead}>

@@ -1,15 +1,16 @@
 "use client";
 
 import { useId, useState } from "react";
-import { models, monthlyPlanUsd } from "@/lib/data";
+import { monthlyPlanUsd, type Model } from "@/lib/data";
 import { pct, usd } from "@/lib/format";
 
-const LIST_RATE =
-  models.reduce((total, model) => total + model.listIn, 0) / models.length;
-const POOL_RATE =
-  models.reduce((total, model) => total + model.poolIn, 0) / models.length;
-
-export default function RateEstimator() {
+export default function RateEstimator({ models }: { models: Model[] }) {
+  const listRate = models.length
+    ? models.reduce((total, model) => total + model.listIn, 0) / models.length
+    : 0;
+  const poolRate = models.length
+    ? models.reduce((total, model) => total + model.poolIn, 0) / models.length
+    : 0;
   const volumeId = useId();
   const cacheId = useId();
   const [volumeM, setVolumeM] = useState(300);
@@ -17,10 +18,10 @@ export default function RateEstimator() {
 
   const volume = volumeM * 1_000_000;
   const hitShare = cacheHit / 100;
-  const listSpend = (volume / 1_000_000) * LIST_RATE;
+  const listSpend = (volume / 1_000_000) * listRate;
   const poolSpend =
     (volume / 1_000_000) *
-    (POOL_RATE * (1 - hitShare) + POOL_RATE * hitShare * 0.1);
+    (poolRate * (1 - hitShare) + poolRate * hitShare * 0.1);
   const annualSavings = (listSpend - poolSpend) * 12;
   const effectiveDiscount = listSpend > 0 ? (1 - poolSpend / listSpend) * 100 : 0;
   const poolWidth = listSpend > 0 ? (poolSpend / listSpend) * 100 : 0;
@@ -108,8 +109,8 @@ export default function RateEstimator() {
       </div>
 
       <p className="lp-card-foot">
-        Blended across the current orderbook: {usd(LIST_RATE)} per 1M input tokens at list,{" "}
-        {usd(POOL_RATE, 3)} at pool. Cached input is charged at 10 percent of the pool rate.
+        Blended across the current orderbook: {usd(listRate)} per 1M input tokens at list,{" "}
+        {usd(poolRate, 3)} at pool. Cached input is charged at 10 percent of the pool rate.
       </p>
     </article>
   );

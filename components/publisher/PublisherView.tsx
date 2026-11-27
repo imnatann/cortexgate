@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import ConsoleShell from "@/components/console/ConsoleShell";
+import type { EdgeBadge } from "@/lib/db/queries";
 import InlineNotice from "@/components/ui/InlineNotice";
 import AreaChart from "@/components/ui/charts/AreaChart";
 import BarChart from "@/components/ui/charts/BarChart";
@@ -24,7 +25,15 @@ const lastDay = publisherEarnings[publisherEarnings.length - 1];
 const priorDay = publisherEarnings[publisherEarnings.length - 2];
 const volumeDeltaPct = ((lastDay.tokens - priorDay.tokens) / priorDay.tokens) * 100;
 
-export default function PublisherView({ nodes }: { nodes: PublisherNode[] }) {
+export default function PublisherView({
+  nodes,
+  balance,
+  edgeBadge,
+}: {
+  nodes: PublisherNode[];
+  balance: number;
+  edgeBadge: EdgeBadge;
+}) {
   const [activeIds, setActiveIds] = useState<string[]>(
     nodes.filter((node) => node.active).map((node) => node.id),
   );
@@ -47,6 +56,8 @@ export default function PublisherView({ nodes }: { nodes: PublisherNode[] }) {
       active="/publisher"
       title="Publisher Console"
       eyebrow="Two-sided inference liquidity pool"
+      balance={balance}
+      edgeBadge={edgeBadge}
     >
       <p className={styles.lede}>
         Contribute unused API tiers or self-hosted GPU endpoints into the global pool and earn

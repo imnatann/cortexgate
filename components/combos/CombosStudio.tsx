@@ -1,7 +1,8 @@
 "use client";
 
-import { useCallback, useRef, useState, type FormEvent } from "react";
+import { useCallback, useMemo, useRef, useState, type FormEvent } from "react";
 import ConsoleShell from "@/components/console/ConsoleShell";
+import type { EdgeBadge } from "@/lib/db/queries";
 import Modal from "@/components/ui/Modal";
 import ComboList, { type LibraryCombo } from "@/components/combos/ComboList";
 import ChainEditor, {
@@ -15,7 +16,7 @@ import PolicyGrid, {
   priceError,
   type PolicyState,
 } from "@/components/combos/PolicyGrid";
-import { combos, modelById, models, type Combo } from "@/lib/data";
+import type { Combo, Model } from "@/lib/data";
 import { ms } from "@/lib/format";
 import styles from "@/app/combos/combos.module.css";
 
@@ -45,24 +46,56 @@ function slugify(value: string): string {
     .slice(0, 32);
 }
 
-const INITIAL_LIBRARY = combos.map(toLibrary);
-
-export default function CombosStudio() {
-  const [library, setLibrary] = useState<LibraryCombo[]>(INITIAL_LIBRARY);
-  const [selectedId, setSelectedId] = useState(INITIAL_LIBRARY[0].id);
-  const [chain, setChain] = useState<ChainStep[]>(INITIAL_LIBRARY[0].steps);
+export default function CombosStudio({
+  combos,
+  models,
+  balance,
+  edgeBadge,
+}: {
+  combos: Combo[];
+  models: Model[];
+  balance: number;
+  edgeBadge: EdgeBadge;
+}) {
+  const initialLibrary = useMemo(() => combos.map(toLibrary), [combos]);
+  const modelById = useMemo(
+    () => Object.fromEntries(models.map((model) => [model.id, model])),
+    [models],
+  );
+  const [library, setLibrary] = useState<LibraryCombo[]>(initialLibrary);
+  const [selectedId, setSelectedId] = useState(initialLibrary[0]?.id ?? "");
+  const [chain, setChain] = useState<ChainStep[]>(initialLibrary[0]?.steps ?? []);
   const [policy, setPolicy] = useState<PolicyState>(DEFAULT_POLICY);
   const [savedPolicies, setSavedPolicies] = useState<Record<string, PolicyState>>({});
   const [notice, setNotice] = useState<EditorNotice | null>(null);
   const [testResult, setTestResult] = useState<EditorNotice | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
   const [newName, setNewName] = useState("");
-  const [newTemplate, setNewTemplate] = useState(INITIAL_LIBRARY[0].id);
+  const [newTemplate, setNewTemplate] = useState(initialLibrary[0]?.id ?? "");
   const [newError, setNewError] = useState<string | null>(null);
   const extraRef = useRef(0);
   const closeModal = useCallback(() => setModalOpen(false), []);
 
   const selected = library.find((combo) => combo.id === selectedId) ?? library[0];
+  if (!selected) {
+    return (
+      <ConsoleShell
+        active="/combos"
+        title="Combos Studio"
+        eyebrow="Server-side routing bundles"
+        balance={balance}
+        edgeBadge={edgeBadge}
+      >
+        <p className={styles.pageLede}>
+          Bundle multiple pooled models behind one alias with deterministic failover, sticky prompt
+          caching, and per-route budget caps.
+        </p>
+        <p className={styles.pageLede}>
+          No combos in this workspace yet. Create one from the seed data to start editing chains.
+        </p>
+      </ConsoleShell>
+    );
+  }
   const savedPolicy = savedPolicies[selected.id] ?? DEFAULT_POLICY;
   const priceIssue = priceError(policy.priceCeiling);
   const hedgeIssue = hedgeError(policy.hedgeMs);
@@ -162,7 +195,7 @@ export default function CombosStudio() {
 
   function handleSave() {
     if (invalid) return;
-    const discount = blendRates(chain).discount;
+    const discount = blendRates(chain, modelById).discount;
     const snapshot = chain.map((step) => ({ ...step }));
     setLibrary((current) =>
       current.map((combo) =>
@@ -249,7 +282,7 @@ export default function CombosStudio() {
       name,
       status: "active",
       volumePerWeek: 0,
-      avgDiscountPct: blendRates(steps).discount,
+      avgDiscountPct: blendRates(steps, modelById).discount,
       steps,
     };
 
@@ -272,6 +305,8 @@ export default function CombosStudio() {
       active="/combos"
       title="Combos Studio"
       eyebrow="Server-side routing bundles"
+      balance={balance}
+      edgeBadge={edgeBadge}
       actions={
         <button type="button" className="btn btn-solid" onClick={openModal}>
           + New combo
@@ -285,10 +320,17 @@ export default function CombosStudio() {
 
       <div className={styles.studio}>
         <div className={styles.listCol}>
-          <ComboList combos={library} selectedId={selected.id} onSelect={handleSelect} />
+          <ComboList
+            combos={library}
+            modelById={modelById}
+            selectedId={selected.id}
+            onSelect={handleSelect}
+          />
         </div>
         <div className={styles.detail}>
           <ChainEditor
+            models={models}
+            modelById={modelById}
             slug={selected.slug}
             steps={chain}
             dirty={dirty}

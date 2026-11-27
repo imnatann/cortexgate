@@ -13,5 +13,5 @@ export const metadata = seo.pageMetadata({
 
 export default async function WalletPage() {
   const data = await getConsoleData();
-  return <WalletView ledger={data.ledger} />;
+  return <WalletView ledger={data.ledger} models={data.models} edgeBadge={data.edgeBadge} />;
 }

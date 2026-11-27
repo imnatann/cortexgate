@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Toggle from "@/components/ui/Toggle";
-import { policyRows } from "@/lib/data";
+import type { PolicyRow } from "@/lib/data";
 
 const CARD_IDS = ["pol_zdr", "pol_pii", "pol_inject", "pol_cap"];
 
@@ -13,11 +13,10 @@ const BADGES = [
   "GDPR target",
 ];
 
-const rows = CARD_IDS.map((id) => policyRows.find((row) => row.id === id)).filter(
-  (row): row is (typeof policyRows)[number] => Boolean(row),
-);
-
-export default function PolicyToggles() {
+export default function PolicyToggles({ policies }: { policies: PolicyRow[] }) {
+  const rows = CARD_IDS.map((id) => policies.find((row) => row.id === id)).filter(
+    (row): row is PolicyRow => Boolean(row),
+  );
   const [state, setState] = useState<Record<string, boolean>>(() =>
     Object.fromEntries(
       rows.map((row) => [row.id, row.status === "enforced"] as const),

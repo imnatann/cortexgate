@@ -11,22 +11,14 @@ import SpendBar from "@/components/ui/SpendBar";
 import StatusChip from "@/components/ui/StatusChip";
 import { CloseIcon, KeyIcon, RefreshIcon, ShieldIcon } from "@/components/ui/icons";
 import { classNames, usd } from "@/lib/format";
-import { combos, type ApiKeyRow, type PolicyRow } from "@/lib/data";
+import { type ApiKeyRow, type Combo, type PolicyRow } from "@/lib/data";
 import s from "../../app/keys/keys.module.css";
 
 interface KeysManagerProps {
   initialKeys: ApiKeyRow[];
   policies: PolicyRow[];
+  combos: Combo[];
 }
-
-const ROUTE_OPTIONS = [
-  { value: "All models", label: "All models", hint: "Every route in this workspace" },
-  ...combos.map((combo) => ({
-    value: combo.slug,
-    label: combo.name,
-    hint: combo.slug,
-  })),
-];
 
 const CAP_MAX = 100000;
 
@@ -52,7 +44,7 @@ function maskSecret(secret: string): string {
   return `sk-cg-${body.slice(0, 4)}...${body.slice(-4)}`;
 }
 
-export default function KeysManager({ initialKeys, policies }: KeysManagerProps) {
+export default function KeysManager({ initialKeys, policies, combos }: KeysManagerProps) {
   const router = useRouter();
   const [keys, setKeys] = useState<ApiKeyRow[]>(() =>
     initialKeys.map((key) => ({ ...key, allowedRoutes: [...key.allowedRoutes] })),
@@ -95,6 +87,18 @@ export default function KeysManager({ initialKeys, policies }: KeysManagerProps)
   useEffect(() => {
     if (revoked) undoRef.current?.focus();
   }, [revoked]);
+
+  const routeOptions = useMemo(
+    () => [
+      { value: "All models", label: "All models", hint: "Every route in this workspace" },
+      ...combos.map((combo) => ({
+        value: combo.slug,
+        label: combo.name,
+        hint: combo.slug,
+      })),
+    ],
+    [combos],
+  );
 
   const totals = useMemo(() => {
     const cap = keys.reduce((sum, key) => sum + key.cap, 0);
@@ -694,7 +698,7 @@ export default function KeysManager({ initialKeys, policies }: KeysManagerProps)
                 Allowed routes
               </p>
               <div className={s.routeList}>
-                {ROUTE_OPTIONS.map((route) => (
+                {routeOptions.map((route) => (
                   <label className={s.routeRow} key={route.value}>
                     <input
                       type="checkbox"

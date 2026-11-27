@@ -1,6 +1,9 @@
 import * as seo from "@/lib/seo";
 import ConsoleShell from "@/components/console/ConsoleShell";
 import PlaygroundWorkspace from "@/components/playground/PlaygroundWorkspace";
+import { getConsoleData } from "@/lib/db/queries";
+
+export const dynamic = "force-dynamic";
 
 export const metadata = seo.pageMetadata({
   title: "Playground for side-by-side model routes",
@@ -9,10 +12,13 @@ export const metadata = seo.pageMetadata({
   path: "/playground",
 });
 
-export default function PlaygroundPage() {
+export default async function PlaygroundPage() {
+  const data = await getConsoleData();
   return (
-    <ConsoleShell active="/playground" title="Playground" eyebrow="Arena" variant="workspace">
-      <PlaygroundWorkspace />
+    <ConsoleShell active="/playground"
+      balance={data.balance}
+      edgeBadge={data.edgeBadge} title="Playground" eyebrow="Arena" variant="workspace">
+      <PlaygroundWorkspace combos={data.combos} models={data.models} />
     </ConsoleShell>
   );
 }

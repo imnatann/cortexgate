@@ -15,17 +15,16 @@ import FaqAccordion from "@/components/landing/FaqAccordion";
 import WarpButton from "@/components/landing/WarpButton";
 import {
   catalogModelCount,
-  combos,
   faqs,
-  modelById,
-  models,
   monthlyPlanUsd,
-  providers,
   starterGrantUsd,
   statusHeadline,
 } from "@/lib/data";
+import { getConsoleData } from "@/lib/db/queries";
 import { ms, pct, usd } from "@/lib/format";
 import "./landing.css";
+
+export const dynamic = "force-dynamic";
 
 export const metadata = seo.pageMetadata({
   title: "One gateway for pooled frontier models",
@@ -44,9 +43,15 @@ const faqJsonLd = {
   })),
 };
 
-const maxDiscount = Math.max(...models.map((model) => model.discount));
+export default async function Home() {
+  const { combos, models, pops, providers, traces, policyRows } = await getConsoleData();
+  const modelById = Object.fromEntries(models.map((model) => [model.id, model]));
+  const maxDiscount = models.length
+    ? Math.max(...models.map((model) => model.discount))
+    : 0;
+  const edgePop = pops.find((pop) => pop.code === "SGP-01") ?? pops[0];
+  const edgeBadge = { pop: edgePop?.code ?? "", ms: edgePop?.p99Ms ?? 0 };
 
-export default function Home() {
   return (
     <>
       <script
@@ -124,7 +129,7 @@ export default function Home() {
           </div>
         </section>
 
-        <PlaygroundConsole />
+        <PlaygroundConsole combos={combos} models={models} edgeBadge={edgeBadge} />
 
         <section className="section lp-bento-section" aria-labelledby="architecture-title">
           <div className="container">
@@ -144,12 +149,12 @@ export default function Home() {
             </div>
 
             <div className="lp-bento-grid">
-              <RoutingDiagram />
+              <RoutingDiagram combos={combos} modelById={modelById} edgeBadge={edgeBadge} />
               <CodeCard />
-              <RateEstimator />
-              <Orderbook />
-              <EdgeLedger />
-              <PolicyToggles />
+              <RateEstimator models={models} />
+              <Orderbook models={models} />
+              <EdgeLedger pops={pops} traces={traces} edgeBadge={edgeBadge} />
+              <PolicyToggles policies={policyRows} />
             </div>
           </div>
         </section>
@@ -169,7 +174,7 @@ export default function Home() {
             </div>
 
             <div className="lp-credits-grid">
-              <TopUpEstimator />
+              <TopUpEstimator modelById={modelById} />
 
               <div className="lp-combos">
                 <div className="lp-combos-head">
@@ -191,7 +196,7 @@ export default function Home() {
                         {combo.steps.map((step) => (
                           <span className="lp-combo-step" key={step.modelId}>
                             <span className="lp-combo-role">{step.role}</span>
-                            <span>{modelById[step.modelId].name}</span>
+                            <span>{modelById[step.modelId]?.name ?? step.modelId}</span>
                           </span>
                         ))}
                       </span>

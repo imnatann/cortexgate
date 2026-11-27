@@ -1602,8 +1602,6 @@ export const POPS: Pop[] = [
 
 export const pops: Pop[] = POPS;
 
-export const edgeBadge = { pop: "SGP-01", ms: 3.6 };
-
 export const statusHeadline = {
   operationalPops: POPS.length,
   uptime90dPct: 99.999,

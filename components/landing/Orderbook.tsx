@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { models } from "@/lib/data";
+import type { Model } from "@/lib/data";
 import { ms, pct, usd } from "@/lib/format";
 import { group } from "./format";
 
@@ -16,15 +16,13 @@ const FILTERS: { id: FilterId; label: string }[] = [
   { id: "open", label: "Open weights" },
 ];
 
-const ROWS = models.slice(0, 6);
-
-export default function Orderbook() {
+export default function Orderbook({ models }: { models: Model[] }) {
   const [filter, setFilter] = useState<FilterId>("all");
   const [query, setQuery] = useState("");
 
   const rows = useMemo(() => {
     const needle = query.trim().toLowerCase();
-    let next = ROWS.filter((model) => {
+    let next = models.slice(0, 6).filter((model) => {
       if (!needle) return true;
       return (
         model.name.toLowerCase().includes(needle) ||
@@ -44,7 +42,7 @@ export default function Orderbook() {
     }
 
     return next;
-  }, [filter, query]);
+  }, [filter, models, query]);
 
   return (
     <article className="card lp-card lp-span-7" aria-labelledby="orderbook-title">

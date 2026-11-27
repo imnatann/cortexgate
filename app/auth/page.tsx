@@ -4,7 +4,8 @@ import { Logo } from "@/components/brand/Logo";
 import { ThemeSwitcher } from "@/components/ui/ThemeSwitcher";
 import { CheckIcon } from "@/components/ui/icons";
 import { ms, pct, usd } from "@/lib/format";
-import { starterGrantUsd, statusHeadline, totalPoolNodes } from "@/lib/data";
+import { starterGrantUsd, statusHeadline } from "@/lib/data";
+import { getConsoleData } from "@/lib/db/queries";
 import AuthForm from "@/components/auth/AuthForm";
 import styles from "./auth.module.css";
 
@@ -15,15 +16,20 @@ export const metadata = seo.pageMetadata({
   path: "/auth",
 });
 
-const poolNodeLabel = String(totalPoolNodes).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
-
 const checklist = [
   `${usd(starterGrantUsd)} starter credit, no card required`,
   "No monthly plan, credits do not expire",
   "Drop-in OpenAI, Anthropic and Responses endpoints",
 ];
 
-export default function AuthPage() {
+export const dynamic = "force-dynamic";
+
+export default async function AuthPage() {
+  const { providers } = await getConsoleData();
+  const poolNodeLabel = providers
+    .reduce((sum, provider) => sum + provider.poolNodes, 0)
+    .toLocaleString("en-US");
+
   return (
     <div className={styles.page}>
       <section className={styles.aside} aria-labelledby="auth-aside-title">

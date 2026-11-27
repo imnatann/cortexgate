@@ -2,14 +2,23 @@
 
 import { useState } from "react";
 import Sparkline from "@/components/ui/charts/Sparkline";
-import { edgeBadge, pops, traces } from "@/lib/data";
+import type { Pop, Trace } from "@/lib/data";
 import { ms, pct } from "@/lib/format";
 
-const LEDGER_ROWS = traces.slice(0, 4);
+const EMPTY_POP: Pop = { code: "", city: "", region: "", p99Ms: 0, uptimePct: 0, uptime90: [] };
 
-export default function EdgeLedger() {
+export default function EdgeLedger({
+  pops,
+  traces,
+  edgeBadge,
+}: {
+  pops: Pop[];
+  traces: Trace[];
+  edgeBadge: { pop: string; ms: number };
+}) {
   const [selected, setSelected] = useState(edgeBadge.pop);
-  const activePop = pops.find((pop) => pop.code === selected) ?? pops[0];
+  const ledgerRows = traces.slice(0, 4);
+  const activePop = pops.find((pop) => pop.code === selected) ?? pops[0] ?? EMPTY_POP;
   const downtime = activePop.uptime90.map((value) =>
     Number(((1 - value) * 1440).toFixed(2)),
   );
@@ -60,7 +69,7 @@ export default function EdgeLedger() {
       </div>
 
       <ul className="lp-ledger">
-        {LEDGER_ROWS.map((trace) => (
+        {ledgerRows.map((trace) => (
           <li className="lp-ledger-row" key={trace.id}>
             <span className="lp-ledger-pop">{trace.pop}</span>
             <span className="lp-ledger-route">{trace.route}</span>
