@@ -433,13 +433,213 @@ export const MODELS: Model[] = [
     surfaces: ["/v1/chat/completions", "/v1/responses"],
     category: "Fastest TTFT",
   },
+  {
+    id: "openai/gpt-4o",
+    name: "GPT-4o",
+    provider: "oi",
+    family: "GPT",
+    context: 128000,
+    maxOutput: 16384,
+    ttftMs: 96,
+    speed: 128,
+    poolIn: 0.42,
+    poolOut: 1.68,
+    listIn: 2.5,
+    listOut: 10,
+    discount: 83,
+    nodes: 980,
+    tags: ["128K", "CACHE", "VISION", "TOOLS"],
+    cache: "Sticky 1h",
+    surfaces: ["/v1/chat/completions", "/v1/responses"],
+    category: "Vision",
+  },
+  {
+    id: "anthropic/claude-3.5-haiku",
+    name: "the model Haiku",
+    provider: "anthropic",
+    family: "Claude",
+    context: 200000,
+    maxOutput: 8192,
+    ttftMs: 74,
+    speed: 152,
+    poolIn: 0.16,
+    poolOut: 0.8,
+    listIn: 0.8,
+    listOut: 4,
+    discount: 80,
+    nodes: 1240,
+    tags: ["200K", "CACHE", "TOOLS"],
+    cache: "Sticky 15m",
+    surfaces: ["/v1/messages", "/v1/chat/completions"],
+    category: "Fastest TTFT",
+  },
+  {
+    id: "google/gemini-2.5-flash",
+    name: "Gemini 2.5 Flash",
+    provider: "google",
+    family: "Gemini",
+    context: 1000000,
+    maxOutput: 65536,
+    ttftMs: 68,
+    speed: 186,
+    poolIn: 0.09,
+    poolOut: 0.36,
+    listIn: 0.3,
+    listOut: 1.2,
+    discount: 70,
+    nodes: 1640,
+    tags: ["1M", "CACHE", "VISION"],
+    cache: "Sticky 1h",
+    surfaces: ["/v1/chat/completions", "/v1/responses"],
+    category: "200K+ Context",
+  },
+  {
+    id: "deepseek/deepseek-r1",
+    name: "DeepSeek R1",
+    provider: "deepseek",
+    family: "DeepSeek",
+    context: 128000,
+    maxOutput: 32768,
+    ttftMs: 146,
+    speed: 64,
+    poolIn: 0.12,
+    poolOut: 0.48,
+    listIn: 0.55,
+    listOut: 2.19,
+    discount: 78,
+    nodes: 720,
+    tags: ["128K", "REASONING"],
+    cache: "None",
+    surfaces: ["/v1/chat/completions"],
+    category: "Reasoning",
+  },
+  {
+    id: "meta/llama-4-scout",
+    name: "Llama 4 Scout",
+    provider: "meta",
+    family: "Llama",
+    context: 1000000,
+    maxOutput: 8192,
+    ttftMs: 88,
+    speed: 164,
+    poolIn: 0.08,
+    poolOut: 0.3,
+    listIn: 0.25,
+    listOut: 1,
+    discount: 68,
+    nodes: 890,
+    tags: ["1M", "TOOLS"],
+    cache: "None",
+    surfaces: ["/v1/chat/completions"],
+    category: "Open Weights",
+  },
+  {
+    id: "mistral/mistral-small-3",
+    name: "Mistral Small 3",
+    provider: "mistral",
+    family: "Mistral",
+    context: 128000,
+    maxOutput: 32768,
+    ttftMs: 62,
+    speed: 198,
+    poolIn: 0.05,
+    poolOut: 0.2,
+    listIn: 0.2,
+    listOut: 0.6,
+    discount: 75,
+    nodes: 640,
+    tags: ["128K", "TOOLS"],
+    cache: "None",
+    surfaces: ["/v1/chat/completions"],
+    category: "Fastest TTFT",
+  },
+  {
+    id: "qwen/qwen-3-coder",
+    name: "Qwen 3 Coder",
+    provider: "qwen",
+    family: "Qwen",
+    context: 262144,
+    maxOutput: 65536,
+    ttftMs: 112,
+    speed: 138,
+    poolIn: 0.14,
+    poolOut: 0.56,
+    listIn: 0.6,
+    listOut: 2.4,
+    discount: 77,
+    nodes: 410,
+    tags: ["256K", "CACHE", "TOOLS"],
+    cache: "Sticky 1h",
+    surfaces: ["/v1/chat/completions", "/v1/responses"],
+    category: "Coding",
+  },
+  {
+    id: "xai/grok-3-mini",
+    name: "Grok 3 Mini",
+    provider: "xai",
+    family: "Grok",
+    context: 131072,
+    maxOutput: 16384,
+    ttftMs: 58,
+    speed: 210,
+    poolIn: 0.09,
+    poolOut: 0.36,
+    listIn: 0.3,
+    listOut: 0.5,
+    discount: 70,
+    nodes: 520,
+    tags: ["128K", "TOOLS"],
+    cache: "None",
+    surfaces: ["/v1/chat/completions"],
+    category: "Fastest TTFT",
+  },
+  {
+    id: "cohere/command-r-plus",
+    name: "Command R+",
+    provider: "cohere",
+    family: "Command",
+    context: 200000,
+    maxOutput: 4096,
+    ttftMs: 138,
+    speed: 96,
+    poolIn: 0.35,
+    poolOut: 1.4,
+    listIn: 2.5,
+    listOut: 10,
+    discount: 86,
+    nodes: 300,
+    tags: ["200K", "RAG", "TOOLS"],
+    cache: "None",
+    surfaces: ["/v1/chat/completions"],
+    category: "200K+ Context",
+  },
+  {
+    id: "perplexity/sonar-pro",
+    name: "Sonar Pro",
+    provider: "perplexity",
+    family: "Sonar",
+    context: 200000,
+    maxOutput: 8192,
+    ttftMs: 168,
+    speed: 88,
+    poolIn: 0.28,
+    poolOut: 1.12,
+    listIn: 3,
+    listOut: 15,
+    discount: 91,
+    nodes: 240,
+    tags: ["200K", "SEARCH"],
+    cache: "None",
+    surfaces: ["/v1/chat/completions"],
+    category: "200K+ Context",
+  },
 ];
 
 export const models: Model[] = MODELS;
 
 /**
  * Catalog size: how many routable model IDs the gateway indexes. The orderbook
- * lists ten representative rows, so counts shown to users read from here.
+ * lists twenty representative rows, so counts shown to users read from here.
  */
 export const catalogModelCount = 154;
 
@@ -542,12 +742,42 @@ export const PROVIDERS: Provider[] = [
     status: "degraded",
     spark: [166, 163, 161, 159, 162, 158, 157, 160, 164, 161, 158, 158],
   },
+  {
+    id: "nvidia",
+    name: "NVIDIA NIM",
+    poolNodes: 980,
+    medianTtftMs: 92,
+    failoverRatePct: 0.05,
+    healthPct: 99.98,
+    status: "operational",
+    spark: [98, 96, 94, 95, 93, 92, 91, 94, 93, 92, 91, 92],
+  },
+  {
+    id: "groq",
+    name: "Groq LPU",
+    poolNodes: 540,
+    medianTtftMs: 44,
+    failoverRatePct: 0.03,
+    healthPct: 99.99,
+    status: "operational",
+    spark: [47, 46, 45, 46, 44, 43, 45, 44, 43, 44, 45, 44],
+  },
+  {
+    id: "together",
+    name: "Together AI",
+    poolNodes: 460,
+    medianTtftMs: 112,
+    failoverRatePct: 0.1,
+    healthPct: 99.95,
+    status: "operational",
+    spark: [118, 116, 114, 115, 113, 112, 111, 114, 113, 112, 111, 112],
+  },
 ];
 
 export const providers: Provider[] = PROVIDERS;
 
-/** 14,820 verified publisher nodes across the nine upstream pools. */
-export const totalPoolNodes = 14820;
+/** Verified publisher nodes across the twelve upstream pools, derived so it cannot drift. */
+export const totalPoolNodes = PROVIDERS.reduce((sum, provider) => sum + provider.poolNodes, 0);
 
 /* ---------------------------------------------------------------------------
  * Combos
@@ -670,6 +900,123 @@ export const COMBOS: Combo[] = [
     avgDiscountPct: 83.8,
     activeRequests: 96,
     avgTtftMs: 68,
+  },
+  {
+    id: "long-context",
+    slug: "combo/long-context",
+    name: "Long Context",
+    status: "active",
+    description:
+      "Gemini 2.5 Flash for the million-token window, Scout when Google throttles, Qwen 3 Coder for repository-shaped prompts.",
+    steps: [
+      {
+        modelId: "google/gemini-2.5-flash",
+        role: "PRIMARY",
+        trigger: "Entry point",
+        rate: 0.09,
+        cache: "Sticky 1h",
+        share: 0.9,
+      },
+      {
+        modelId: "meta/llama-4-scout",
+        role: "FALLBACK 1",
+        trigger: "On 429 or TTFT over 900ms",
+        rate: 0.08,
+        cache: "None",
+        share: 0.07,
+      },
+      {
+        modelId: "qwen/qwen-3-coder",
+        role: "FALLBACK 2",
+        trigger: "On timeout or provider outage",
+        rate: 0.14,
+        cache: "Sticky 1h",
+        share: 0.03,
+      },
+    ],
+    volumePerWeek: 6800000,
+    cacheHitPct: 52.4,
+    avgDiscountPct: 70.1,
+    activeRequests: 21,
+    avgTtftMs: 71,
+  },
+  {
+    id: "fast-chat",
+    slug: "combo/fast-chat",
+    name: "Fast Chat",
+    status: "active",
+    description:
+      "Mistral Small 3 answers in under 70ms, Grok 3 Mini covers spikes, GPT-4.1 Mini absorbs the rest at the cheapest blended rate.",
+    steps: [
+      {
+        modelId: "mistral/mistral-small-3",
+        role: "PRIMARY",
+        trigger: "Entry point",
+        rate: 0.05,
+        cache: "None",
+        share: 0.88,
+      },
+      {
+        modelId: "xai/grok-3-mini",
+        role: "FALLBACK 1",
+        trigger: "On 429, 5xx, or TTFT over 600ms",
+        rate: 0.09,
+        cache: "None",
+        share: 0.09,
+      },
+      {
+        modelId: "openai/gpt-4.1-mini",
+        role: "FALLBACK 2",
+        trigger: "On timeout or provider outage",
+        rate: 0.06,
+        cache: "None",
+        share: 0.03,
+      },
+    ],
+    volumePerWeek: 31200000,
+    cacheHitPct: 8.1,
+    avgDiscountPct: 74.9,
+    activeRequests: 64,
+    avgTtftMs: 62,
+  },
+  {
+    id: "retrieval",
+    slug: "combo/retrieval",
+    name: "Retrieval",
+    status: "paused",
+    description:
+      "Command R+ for grounded citation work, Sonar Pro when live search is required, GPT-4o as the multimodal backstop.",
+    steps: [
+      {
+        modelId: "cohere/command-r-plus",
+        role: "PRIMARY",
+        trigger: "Entry point",
+        rate: 0.35,
+        cache: "None",
+        share: 0.85,
+      },
+      {
+        modelId: "perplexity/sonar-pro",
+        role: "FALLBACK 1",
+        trigger: "On 429 or an empty citation set",
+        rate: 0.28,
+        cache: "None",
+        share: 0.11,
+      },
+      {
+        modelId: "openai/gpt-4o",
+        role: "FALLBACK 2",
+        trigger: "On timeout or provider outage",
+        rate: 0.42,
+        cache: "Sticky 15m",
+        share: 0.04,
+      },
+    ],
+    volumePerWeek: 3400000,
+    cacheHitPct: 12.6,
+    avgDiscountPct: 86.4,
+    activeRequests: 0,
+    avgTtftMs: 140,
   },
 ];
 
@@ -811,14 +1158,12 @@ const SAMPLE_TRACES: Trace[] = [
  * Deterministic filler so the trace table, the status filters and the CSV export carry real
  * volume. A fixed seed keeps every render identical, server and client.
  */
-const TRACE_POPS = ["SGP-01", "IAD-02", "LON-01", "FRA-01", "TYO-01", "SFO-01"];
-const TRACE_ROUTES = [
-  "combo/coding-pro",
-  "combo/budget-swarm",
-  "combo/reasoning-max",
-  "direct",
-  "direct",
+const TRACE_POPS = [
+  "SGP-01", "IAD-02", "LON-01", "FRA-01", "TYO-01", "SFO-01",
+  "AMS-01", "SYD-01", "GRU-01", "DXB-01", "BOM-01", "LAX-01",
 ];
+// Combo routes come from the combos themselves, so a new combo is routable in the log at once.
+const TRACE_ROUTES = [...COMBOS.map((combo) => combo.slug), "direct", "direct"];
 const FAILOVER_NOTES = [
   "Primary returned 429 after 8.2ms",
   "Primary returned 502 after 41ms",
@@ -1008,7 +1353,7 @@ export const ledger: LedgerRow[] = LEDGER;
  * Publisher nodes
  * ------------------------------------------------------------------------ */
 
-export const NODES: PublisherNode[] = [
+const HAND_NODES: PublisherNode[] = [
   {
     id: "node-anth-sgp-01",
     alias: "node-anth-sgp-01",
@@ -1083,13 +1428,55 @@ export const NODES: PublisherNode[] = [
   },
 ];
 
+/*
+ * Capacity machines beyond the six hand-written rows. Derived from their index so the publisher
+ * dashboard, its charts and the settlement figures stay identical on every render.
+ */
+const NODE_SPEC = [
+  { pop: "SFO-01", region: "San Francisco", prefix: "node-gem", models: ["gemini-2.5-flash"] },
+  { pop: "IAD-02", region: "Ashburn", prefix: "vllm-h100", models: ["llama-4-scout"] },
+  { pop: "LON-01", region: "London", prefix: "node-anth", models: ["claude-3.5-haiku"] },
+  { pop: "FRA-01", region: "Frankfurt", prefix: "node-ds", models: ["deepseek-r1"] },
+  { pop: "SGP-01", region: "Singapore", prefix: "node-mis", models: ["mistral-small-3"] },
+  { pop: "TYO-01", region: "Tokyo", prefix: "node-oai", models: ["gpt-4o"] },
+  { pop: "AMS-01", region: "Amsterdam", prefix: "node-anth", models: ["claude-3.7-sonnet"] },
+  { pop: "AMS-01", region: "Amsterdam", prefix: "node-qwen", models: ["qwen-3-coder"] },
+  { pop: "SYD-01", region: "Sydney", prefix: "node-gem", models: ["gemini-2.5-pro"] },
+  { pop: "SYD-01", region: "Sydney", prefix: "vllm-h100", models: ["llama-4-405b"] },
+  { pop: "GRU-01", region: "Sao Paulo", prefix: "node-oai", models: ["gpt-4.1-mini"] },
+  { pop: "GRU-01", region: "Sao Paulo", prefix: "node-mis", models: ["mistral-large-2"] },
+  { pop: "DXB-01", region: "Dubai", prefix: "node-xai", models: ["grok-3-mini"] },
+  { pop: "DXB-01", region: "Dubai", prefix: "node-ds", models: ["deepseek-v4"] },
+  { pop: "BOM-01", region: "Mumbai", prefix: "node-qwen", models: ["qwen-3-max"] },
+  { pop: "BOM-01", region: "Mumbai", prefix: "node-cohere", models: ["command-r-plus"] },
+  { pop: "LAX-01", region: "Los Angeles", prefix: "node-anth", models: ["claude-3.5-haiku"] },
+  { pop: "LAX-01", region: "Los Angeles", prefix: "node-gem", models: ["gemini-2.5-flash"] },
+];
+
+export const NODES: PublisherNode[] = [
+  ...HAND_NODES,
+  ...NODE_SPEC.map((spec, index) => {
+    const id = `${spec.prefix}-${spec.pop.slice(0, 3).toLowerCase()}-${String(index + 7).padStart(2, "0")}`;
+    return {
+      id,
+      alias: id,
+      region: spec.region,
+      pop: spec.pop,
+      models: spec.models,
+      rate: Math.round((0.05 + ((index * 37) % 90) / 100) * 100) / 100,
+      ttftMs: 58 + ((index * 13) % 90),
+      earned24h: Math.round((3.2 + ((index * 29) % 120) / 10) * 100) / 100,
+      healthPct: Math.round((99 + ((index * 7) % 10) / 10) * 10) / 10,
+      active: index % 7 !== 5,
+    };
+  }),
+];
+
 export const nodes: PublisherNode[] = NODES;
 
 export const publisherKpi = {
   unclaimedUsd: 412.85,
   routed30d: 920400000,
-  activeNodes: 5,
-  totalNodes: 6,
   healthScore: 99.4,
   payoutWallet: "8xP2rK9tV4mQ7sL1nB6cH3dF8gJ0wZ5aU2eI9fLm",
   cadence: "Daily Auto-Sweep",
@@ -1163,6 +1550,54 @@ export const POPS: Pop[] = [
     uptimePct: 99.996,
     uptime90: uptimeBars(11833, { 74: 0.0014 }),
   },
+  {
+    code: "AMS-01",
+    city: "Amsterdam",
+    region: "eu-west",
+    p99Ms: 3.5,
+    uptimePct: 99.999,
+    uptime90: uptimeBars(13907, {}),
+  },
+  {
+    code: "SYD-01",
+    city: "Sydney",
+    region: "ap-southeast",
+    p99Ms: 4.3,
+    uptimePct: 99.997,
+    uptime90: uptimeBars(15971, { 44: 0.001 }),
+  },
+  {
+    code: "GRU-01",
+    city: "Sao Paulo",
+    region: "sa-east",
+    p99Ms: 4.6,
+    uptimePct: 99.995,
+    uptime90: uptimeBars(18041, { 63: 0.0016 }),
+  },
+  {
+    code: "DXB-01",
+    city: "Dubai",
+    region: "me-central",
+    p99Ms: 4.2,
+    uptimePct: 99.996,
+    uptime90: uptimeBars(20113, { 21: 0.0013 }),
+  },
+  {
+    code: "BOM-01",
+    city: "Mumbai",
+    region: "ap-south",
+    p99Ms: 4.4,
+    uptimePct: 99.997,
+    uptime90: uptimeBars(22189, { 78: 0.0008 }),
+  },
+  {
+    code: "LAX-01",
+    city: "Los Angeles",
+    region: "us-west",
+    p99Ms: 3.3,
+    uptimePct: 99.999,
+    uptime90: uptimeBars(24251, {}),
+  },
 ];
 
 export const pops: Pop[] = POPS;
@@ -1170,7 +1605,7 @@ export const pops: Pop[] = POPS;
 export const edgeBadge = { pop: "SGP-01", ms: 3.6 };
 
 export const statusHeadline = {
-  operationalPops: 38,
+  operationalPops: POPS.length,
   uptime90dPct: 99.999,
   globalP99Ms: 3.8,
   activePoolNodes: 14820,
@@ -1233,6 +1668,60 @@ export const STATUS_REGIONS: StatusRegion[] = [
     p99Ms: 4.1,
     spark: [131, 130, 129, 128, 130, 129, 127, 128, 131, 129, 128, 128],
   },
+  {
+    pop: "AMS-01",
+    city: "Amsterdam",
+    uptimePct: 99.999,
+    poolNodes: 1980,
+    medianTtftMs: 98,
+    p99Ms: 3.5,
+    spark: [101, 100, 99, 98, 100, 99, 98, 99, 100, 98, 98, 98],
+  },
+  {
+    pop: "SYD-01",
+    city: "Sydney",
+    uptimePct: 99.997,
+    poolNodes: 1460,
+    medianTtftMs: 121,
+    p99Ms: 4.3,
+    spark: [126, 124, 123, 122, 124, 121, 120, 122, 125, 122, 121, 121],
+  },
+  {
+    pop: "GRU-01",
+    city: "Sao Paulo",
+    uptimePct: 99.995,
+    poolNodes: 1120,
+    medianTtftMs: 134,
+    p99Ms: 4.6,
+    spark: [139, 137, 136, 135, 137, 134, 133, 136, 138, 135, 134, 134],
+  },
+  {
+    pop: "DXB-01",
+    city: "Dubai",
+    uptimePct: 99.996,
+    poolNodes: 1280,
+    medianTtftMs: 118,
+    p99Ms: 4.2,
+    spark: [123, 121, 120, 119, 121, 118, 117, 120, 122, 119, 118, 118],
+  },
+  {
+    pop: "BOM-01",
+    city: "Mumbai",
+    uptimePct: 99.997,
+    poolNodes: 1540,
+    medianTtftMs: 124,
+    p99Ms: 4.4,
+    spark: [129, 127, 126, 125, 127, 124, 123, 126, 128, 125, 124, 124],
+  },
+  {
+    pop: "LAX-01",
+    city: "Los Angeles",
+    uptimePct: 99.999,
+    poolNodes: 2210,
+    medianTtftMs: 103,
+    p99Ms: 3.3,
+    spark: [106, 105, 104, 103, 105, 103, 102, 104, 106, 104, 103, 103],
+  },
 ];
 
 export const statusRegions: StatusRegion[] = STATUS_REGIONS;
@@ -1277,6 +1766,62 @@ export const POLICY_ROWS: PolicyRow[] = [
     action: "Block requests once the key reaches its hard cap",
     status: "enforced",
     detail: "Checked before dispatch, no partial charge",
+  },
+  {
+    id: "pol_cache_affinity",
+    name: "Sticky cache affinity",
+    scope: "combo/*",
+    action: "Pin the prompt prefix to the node holding its KV cache",
+    status: "enforced",
+    detail: "Falls back to cold prefill when the pinned node drains",
+  },
+  {
+    id: "pol_budget",
+    name: "Per-key budget cap",
+    scope: "sk-cg-*",
+    action: "Reject requests after the soft cap, hard stop at 100 percent",
+    status: "available",
+    detail: "Off unless the key declares a cap",
+  },
+  {
+    id: "pol_residency",
+    name: "EU data residency",
+    scope: "eu-* PoPs",
+    action: "Keep EU traffic inside Amsterdam, London and Frankfurt",
+    status: "enforced",
+    detail: "Attested by the edge routing table",
+  },
+  {
+    id: "pol_retry",
+    name: "Idempotent retries",
+    scope: "All routes",
+    action: "Replay a safe POST once on an upstream 502",
+    status: "enforced",
+    detail: "Only before the first streamed token leaves the edge",
+  },
+  {
+    id: "pol_abuse",
+    name: "Abuse classifier",
+    scope: "All routes",
+    action: "Score prompts for abuse before forwarding",
+    status: "enforced",
+    detail: "Threshold 0.82, reviewed weekly",
+  },
+  {
+    id: "pol_output_secrets",
+    name: "Output secret scan",
+    scope: "direct models",
+    action: "Scan completions for credentials before returning them",
+    status: "available",
+    detail: "Adds about 4ms to p99 when enabled",
+  },
+  {
+    id: "pol_tools",
+    name: "Tool allowlist",
+    scope: "combo/*",
+    action: "Reject tool calls outside the declared set",
+    status: "enforced",
+    detail: "Declared per request in tools[]",
   },
 ];
 
@@ -1375,12 +1920,78 @@ export const KEY_ROWS: ApiKeyRow[] = [
     zeroRetention: false,
     createdAt: "2026-10-27",
   },
+  {
+    id: "key_agents",
+    name: "Agent Fleet (12 bots)",
+    prefix: "sk-cg-9e21...4f0a",
+    allowedRoutes: ["combo/coding-pro", "combo/fast-chat"],
+    spend: 42.18,
+    cap: 120,
+    lastUsed: "12s ago",
+    zeroRetention: true,
+    createdAt: "2026-10-11",
+  },
+  {
+    id: "key_batch",
+    name: "Nightly Batch Summaries",
+    prefix: "sk-cg-1c77...8d3b",
+    allowedRoutes: ["combo/long-context"],
+    spend: 66.4,
+    cap: 200,
+    lastUsed: "9h ago",
+    zeroRetention: true,
+    createdAt: "2026-09-19",
+  },
+  {
+    id: "key_rag",
+    name: "Docs RAG Service",
+    prefix: "sk-cg-5a08...e6c1",
+    allowedRoutes: ["combo/retrieval", "All models"],
+    spend: 31.72,
+    cap: 100,
+    lastUsed: "1m ago",
+    zeroRetention: false,
+    createdAt: "2026-10-02",
+  },
+  {
+    id: "key_mobile",
+    name: "Mobile Assistant (beta)",
+    prefix: "sk-cg-0b6d...2a94",
+    allowedRoutes: ["All models"],
+    spend: 12.85,
+    cap: 75,
+    lastUsed: "38s ago",
+    zeroRetention: true,
+    createdAt: "2026-10-24",
+  },
+  {
+    id: "key_eval",
+    name: "Eval Harness",
+    prefix: "sk-cg-4f39...c7b2",
+    allowedRoutes: ["combo/reasoning-max", "All models"],
+    spend: 28.9,
+    cap: 80,
+    lastUsed: "3h ago",
+    zeroRetention: false,
+    createdAt: "2026-11-05",
+  },
+  {
+    id: "key_demo",
+    name: "Public Demo Sandbox",
+    prefix: "sk-cg-6d10...9e58",
+    allowedRoutes: ["combo/fast-chat"],
+    spend: 4.36,
+    cap: 20,
+    lastUsed: "6m ago",
+    zeroRetention: true,
+    createdAt: "2026-11-17",
+  },
 ];
 
 export const keyRows: ApiKeyRow[] = KEY_ROWS;
 
 /** Sum of the four key spends, matching the wallet 30-day figure. */
-export const keysSpendTotal = 412.86;
+export const keysSpendTotal = KEY_ROWS.reduce((sum, key) => sum + key.spend, 0);
 
 /* ---------------------------------------------------------------------------
  * Docs navigation

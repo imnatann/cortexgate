@@ -31,7 +31,7 @@ fixtures in `lib/data.ts`. A Postgres database can hold the whole console datase
 routes read it: `/dashboard`, `/logs`, `/models`, `/publisher`, `/status` and `/wallet`. The other
 seventeen routes are fixture-only.
 
-What it stores: eleven tables. `providers` (nine pools) and `models` (ten catalog entries) are the
+What it stores: eleven tables. `providers` (twelve pools) and `models` (twenty catalog entries) are the
 model orderbook. `combos` and `combo_steps` are the fallback chains, one step row per position.
 `traces` holds request traces, `ledger_entries` the wallet ledger, `publisher_nodes` the capacity
 nodes, `pops` the edge points of presence, `status_regions` the per-region uptime rows,
@@ -174,10 +174,12 @@ public/
 ## Data
 
 `lib/data.ts` is the single source for every fixture number on the site — and the seed for all
-eleven Postgres tables: 10 models, 9 providers, 3 combos, 160 request traces, 64 ledger rows, 6
-publisher nodes, 6 edge points of presence, 6 status regions, 5 policy rows and 4 API key rows, plus
-scalars for balance, 30-day spend, lifetime savings, catalog size, pool node count and average
-discount.
+eleven Postgres tables: 20 models, 12 providers, 6 combos, 160 request traces, 64 ledger rows, 24
+publisher nodes, 12 edge points of presence, 12 status regions, 12 policy rows and 10 API key rows,
+plus scalars for balance, 30-day spend, lifetime savings, catalog size and average discount.
+
+Counts that can be derived are derived, so they cannot drift: the pool-node total is the sum of
+`providers`, the PoP headline is `POPS.length`, and the key spend total is the sum of the key rows.
 
 Ten traces are hand-authored — one of them is the request `traceWaterfall` describes — and the rest
 come from `buildTraceHistory()`: a fixed-seed generator, so the table has volume without the output

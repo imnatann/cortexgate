@@ -182,29 +182,6 @@ probe four times and `OpenAI` zero times, and stayed that way across a second re
 restored `OpenAI` four times. All six server-side routes returned 200 throughout. The probe script
 was deleted.
 
-### More sample data
-
-Ten traces and ten ledger rows read as a demo, not a statement. The dataset now carries 160 request
-traces and 64 ledger rows, both generated deterministically in `lib/data.ts` so server and client
-renders stay identical:
-
-- `SAMPLE_TRACES` keeps the ten hand-authored rows verbatim, including `req_94a2f0c`, which
-  `traceWaterfall` describes; `buildTraceHistory(150)` appends a fixed-seed tail that continues
-  backwards from 14:18:58 and derives cost from each model's own pool rates. `CACHE HIT` bills 90
-  percent of input at the cache discount, `BLOCKED` costs zero. Status mix: 112 `200 OK`, 20
-  `CACHE HIT`, 17 `FAILOVER`, 11 `BLOCKED`.
-- `buildLedger(60, balanceUsd)` simulates sixty days forward from the starter grant, inserts a
-  $100 top-up whenever the balance would fall under $5, then solves the newest settlement so the
-  head equals `balanceUsd`. The hand-authored ledger rows were replaced by it; the first version of
-  the generator went to -\$57 because it deposited only three times, which is why the top-up rule is
-  a balance check rather than a calendar.
-
-Checked: head balance exactly 48.72, running balance chain consistent across all 63 rows (no
-rounding drift), balances never negative, dates strictly newest-first, 160 unique trace ids, traces
-newest-first. `npm run db:seed` loaded 160 traces and 64 ledger entries into the local cluster;
-`next build` exit 0 with 23 routes; `/logs` renders 160 rows and `/wallet` 64 with `$48.72` in the
-head.
-
 ### Local Postgres
 
 The database is now a project-scoped Postgres 17 cluster rather than a remote Neon project:
@@ -233,6 +210,70 @@ for it did not.
 Verification: `npm run typecheck` clean, `next build` exit 0 with 23 routes, all six server-side
 routes 200 against the local cluster, `db:up`/`db:down` round-tripped with the data intact (10
 models after restart).
+
+### More sample data
+
+Ten traces and ten ledger rows read as a demo, not a statement. The dataset now carries 160 request
+traces and 64 ledger rows, both generated deterministically in `lib/data.ts` so server and client
+renders stay identical:
+
+- `SAMPLE_TRACES` keeps the ten hand-authored rows verbatim, including `req_94a2f0c`, which
+  `traceWaterfall` describes; `buildTraceHistory(150)` appends a fixed-seed tail that continues
+  backwards from 14:18:58 and derives cost from each model's own pool rates. `CACHE HIT` bills 90
+  percent of input at the cache discount, `BLOCKED` costs zero. Status mix: 112 `200 OK`, 20
+  `CACHE HIT`, 17 `FAILOVER`, 11 `BLOCKED`.
+- `buildLedger(60, balanceUsd)` simulates sixty days forward from the starter grant, inserts a
+  $100 top-up whenever the balance would fall under $5, then solves the newest settlement so the
+  head equals `balanceUsd`. The hand-authored ledger rows were replaced by it; the first version of
+  the generator went to -\$57 because it deposited only three times, which is why the top-up rule is
+  a balance check rather than a calendar.
+
+Checked: head balance exactly 48.72, running balance chain consistent across all 63 rows (no
+rounding drift), balances never negative, dates strictly newest-first, 160 unique trace ids, traces
+newest-first. `npm run db:seed` loaded 160 traces and 64 ledger entries into the local cluster;
+`next build` exit 0 with 23 routes; `/logs` renders 160 rows and `/wallet` 64 with `$48.72` in the
+head.
+
+### Full dataset
+
+Every table now carries more than a handful of rows, and the counts that used to be typed twice are
+derived instead:
+
+| Table | Rows |
+|---|---|
+| `models` | 20 |
+| `providers` | 12 |
+| `combos` / `combo_steps` | 6 / 18 |
+| `traces` | 160 |
+| `ledger_entries` | 64 |
+| `publisher_nodes` | 24 |
+| `pops` / `status_regions` | 12 / 12 |
+| `policy_rows` | 12 |
+| `api_keys` | 10 |
+
+What changed beyond row counts:
+
+- `totalPoolNodes` was the literal 14,820; it is now the sum of `PROVIDERS`, so it reads 16,800 and
+  cannot drift from the cards that show it. `keysSpendTotal` likewise sums the key rows (599.27).
+  `statusHeadline.operationalPops` is `POPS.length`, so the hero and the uptime grid agree at 12.
+- `publisherKpi.activeNodes` and `publisherKpi.totalNodes` were deleted: nothing read them any more
+  once the publisher page derived its counts from the loaded rows, and keeping them invited a
+  second source of truth.
+- `TRACE_ROUTES` derives from `COMBOS`, so a new combo is routable in the log immediately; the trace
+  generator now spans all 12 PoPs and all 20 models.
+- Six PoPs were added (AMS, SYD, GRU, DXB, BOM, LAX) with matching `status_regions` rows. The status
+  map still draws the six flagship regions by hand — it is a drawing with fixed coordinates, not a
+  projection of `POPS` — while the uptime grid lists all twelve.
+- Three combos were added (`long-context`, `fast-chat`, and `retrieval`, which is paused), each a
+  three-step chain with shares summing to 1. Their `avgDiscountPct` values are the traffic-weighted
+  saving across their steps, matching the rule the existing three already followed.
+
+Referential checks run once: every trace PoP exists in `POPS`, every trace model in `MODELS`, every
+trace route is a real combo slug or `direct`, every node PoP exists, every `combo/*` route named by
+an API key exists, node ids are unique, and all 12 PoPs have a region row. `npm run typecheck`
+clean, `next build` exit 0 with 23 routes, `db:seed` loaded every table, and `next start` returned
+200 for all eight routes with 12 provider cards, 12 uptime rows, 24 publisher nodes and 21 model
+rows rendered.
 
 ## Open items
 
