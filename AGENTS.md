@@ -7,7 +7,7 @@ Operating notes for coding agents in `cortexgate-app`. Read this before touching
 
 A concept site for a pay-as-you-go multi-LLM gateway and pooled inference marketplace, built as a
 Next.js App Router app. Every metric, rate, balance, key, trace, and payout is a typed fixture in
-`lib/data.ts`. A Neon Postgres schema of eleven tables exists, and six routes read it through
+`lib/data.ts`. A Postgres schema of eleven tables exists, and six routes read it through
 `lib/db/queries.ts`: `/dashboard`, `/logs`, `/models`, `/publisher`, `/status` and `/wallet`. Scalar
 aggregates and chart series stay fixtures, the other seventeen routes are fixture-only, and every
 interaction is local React state. There is no auth, no payment rail, and no live model call;
@@ -41,7 +41,7 @@ by `db:migrate`, `db:seed` and the six routes' server-side read.
 | react-dom | 19.3.1 |
 | three | 0.187.0 |
 | drizzle-orm | ^0.45.4 |
-| @neondatabase/serverless | ^1.2.2 |
+| pg | ^8.23.1 |
 | typescript (dev) | ^5.9.0 |
 | drizzle-kit (dev) | ^0.31.11 |
 | tsx (dev) | ^4.23.15 |

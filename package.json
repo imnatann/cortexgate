@@ -9,18 +9,21 @@
     "typecheck": "tsc --noEmit",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
-    "db:seed": "node --env-file-if-exists=.env --env-file-if-exists=.env.local --import tsx lib/db/seed.ts"
+    "db:seed": "node --env-file-if-exists=.env --env-file-if-exists=.env.local --import tsx lib/db/seed.ts",
+    "db:up": "$(brew --prefix postgresql@17)/bin/pg_ctl -D .pgdata -o \"-p 5433 -k /tmp -c listen_addresses=127.0.0.1\" -l .pgdata/server.log start",
+    "db:down": "$(brew --prefix postgresql@17)/bin/pg_ctl -D .pgdata stop"
   },
   "dependencies": {
-    "@neondatabase/serverless": "^1.2.2",
     "drizzle-orm": "^0.45.4",
     "next": "16.4.6",
+    "pg": "^8.23.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "three": "0.187.0"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",
+    "@types/pg": "^8.23.1",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
     "@types/three": "^0.187.0",

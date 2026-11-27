@@ -1,6 +1,6 @@
-import { neon } from "@neondatabase/serverless";
 import { asc, desc } from "drizzle-orm";
-import { drizzle, type NeonHttpDatabase } from "drizzle-orm/neon-http";
+import { drizzle, type NodePgDatabase } from "drizzle-orm/node-postgres";
+import { Pool } from "pg";
 import { cache } from "react";
 import {
   COMBOS,
@@ -57,7 +57,7 @@ export interface ConsoleData extends Orderbook {
   apiKeys: ApiKeyRow[];
 }
 
-type Db = NeonHttpDatabase<typeof schema>;
+type Db = NodePgDatabase<typeof schema>;
 
 // undefined = not yet resolved, null = no DATABASE_URL. Nothing connects until a query runs.
 let client: Db | null | undefined;
@@ -65,7 +65,7 @@ let client: Db | null | undefined;
 export function getDb(): Db | null {
   if (client !== undefined) return client;
   const url = process.env.DATABASE_URL;
-  client = url ? drizzle({ client: neon(url), schema }) : null;
+  client = url ? drizzle({ client: new Pool({ connectionString: url, max: 4 }), schema }) : null;
   return client;
 }
 

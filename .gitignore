@@ -29,3 +29,6 @@ yarn-error.log*
 .idea/
 .vscode/
 .neon
+
+# local Postgres data directory (npm run db:up)
+.pgdata/

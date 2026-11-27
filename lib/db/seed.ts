@@ -1,5 +1,5 @@
-import { neon } from "@neondatabase/serverless";
-import { drizzle } from "drizzle-orm/neon-http";
+import { drizzle } from "drizzle-orm/node-postgres";
+import { Pool } from "pg";
 import {
   COMBOS,
   KEY_ROWS,
@@ -45,40 +45,42 @@ if (!url) {
   process.exit(1);
 }
 
-const db = drizzle({ client: neon(url) });
+const pool = new Pool({ connectionString: url, max: 1 });
+const db = drizzle({ client: pool });
 
 const stepRows = COMBOS.flatMap((combo) =>
   combo.steps.flatMap((step, position) => toComboStepRow(combo.id, position, step)),
 );
 
-// package.json is CJS, so no top-level await. One batch = one neon-http transaction, so a failure
-// never leaves the orderbook half-wiped; neon-http has no interactive transaction.
+// package.json is CJS, so no top-level await. One transaction: a failed seed never leaves the
+// tables half-wiped.
 async function main() {
-  await db.batch([
-    db.delete(comboSteps),
-    db.delete(combos),
-    db.delete(traces),
-    db.delete(ledgerEntries),
-    db.delete(publisherNodes),
-    db.delete(pops),
-    db.delete(statusRegions),
-    db.delete(policyRows),
-    db.delete(apiKeys),
-    db.delete(models),
-    db.delete(providers),
-    db.insert(providers).values(PROVIDERS.map(toProviderRow)),
-    db.insert(models).values(MODELS.map(toModelRow)),
-    db.insert(combos).values(COMBOS.map(toComboRow)),
+  await db.transaction(async (tx) => {
+    await tx.delete(comboSteps);
+    await tx.delete(combos);
+    await tx.delete(traces);
+    await tx.delete(ledgerEntries);
+    await tx.delete(publisherNodes);
+    await tx.delete(pops);
+    await tx.delete(statusRegions);
+    await tx.delete(policyRows);
+    await tx.delete(apiKeys);
+    await tx.delete(models);
+    await tx.delete(providers);
+
+    await tx.insert(providers).values(PROVIDERS.map(toProviderRow));
+    await tx.insert(models).values(MODELS.map(toModelRow));
+    await tx.insert(combos).values(COMBOS.map(toComboRow));
     // drizzle rejects .values([]); skip the insert entirely when no combo has steps.
-    ...(stepRows.length ? [db.insert(comboSteps).values(stepRows)] : []),
-    db.insert(traces).values(TRACES.map(toTraceRow)),
-    db.insert(ledgerEntries).values(LEDGER.map(toLedgerRow)),
-    db.insert(publisherNodes).values(NODES.map(toNodeRow)),
-    db.insert(pops).values(POPS.map(toPopRow)),
-    db.insert(statusRegions).values(STATUS_REGIONS.map(toStatusRegionRow)),
-    db.insert(policyRows).values(POLICY_ROWS.map(toPolicyRow)),
-    db.insert(apiKeys).values(KEY_ROWS.map(toKeyRow)),
-  ]);
+    if (stepRows.length) await tx.insert(comboSteps).values(stepRows);
+    await tx.insert(traces).values(TRACES.map(toTraceRow));
+    await tx.insert(ledgerEntries).values(LEDGER.map(toLedgerRow));
+    await tx.insert(publisherNodes).values(NODES.map(toNodeRow));
+    await tx.insert(pops).values(POPS.map(toPopRow));
+    await tx.insert(statusRegions).values(STATUS_REGIONS.map(toStatusRegionRow));
+    await tx.insert(policyRows).values(POLICY_ROWS.map(toPolicyRow));
+    await tx.insert(apiKeys).values(KEY_ROWS.map(toKeyRow));
+  });
 
   console.log(
     `seeded ${PROVIDERS.length} providers, ${MODELS.length} models, ${COMBOS.length} combos, ` +
@@ -88,7 +90,9 @@ async function main() {
   );
 }
 
-main().catch((error) => {
-  console.error(error);
-  process.exit(1);
-});
+main()
+  .catch((error) => {
+    console.error(error);
+    process.exitCode = 1;
+  })
+  .finally(() => pool.end());
