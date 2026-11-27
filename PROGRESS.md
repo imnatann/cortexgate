@@ -190,7 +190,6 @@ was deleted.
 - The non-console routes (`/`, `/auth`, `/docs`, `/keys`, `/combos`, `/playground`, the legal pages)
   are still fixture-only; scalar aggregates and chart series stay fixtures even on the six wired
   routes, because they are not table rows.
-- No live Neon project is provisioned in this repo; with `DATABASE_URL` unset all six routes run on
-  fixtures.
-- The loader has no integration test against a real Neon endpoint. Its invariants were checked
-  against PGlite only, so Neon-specific behavior (HTTP driver limits, pooling) is unverified.
+- The Neon project is unclaimed and expires 2026-11-30T20:31:32Z; claim it or the data goes with it.
+- There is no integration test against Neon. The loader's invariants are still checked only against
+  PGlite, so driver-specific behaviour (HTTP transaction limits, cold starts) is unverified per run.
