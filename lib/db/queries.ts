@@ -112,7 +112,7 @@ export const getConsoleData = cache(async (): Promise<ConsoleData> => {
         .select()
         .from(schema.comboSteps)
         .orderBy(asc(schema.comboSteps.comboId), asc(schema.comboSteps.position)),
-      db.select().from(schema.traces).orderBy(desc(schema.traces.time)),
+      db.select().from(schema.traces).orderBy(desc(schema.traces.recordedAt)),
       db.select().from(schema.ledgerEntries).orderBy(desc(schema.ledgerEntries.date)),
       db.select().from(schema.publisherNodes).orderBy(asc(schema.publisherNodes.id)),
       db.select().from(schema.pops).orderBy(asc(schema.pops.code)),

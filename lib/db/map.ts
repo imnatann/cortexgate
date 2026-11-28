@@ -161,10 +161,14 @@ export function toComboStep(row: typeof comboSteps.$inferSelect): ComboStep {
   };
 }
 
+/** Fixture traces carry a clock label only; anchor it to the same day the ledger starts. */
+const TRACE_BASE_DAY = "2026-09-29";
+
 export function toTraceRow(trace: Trace): typeof traces.$inferInsert {
   return {
     id: trace.id,
     time: trace.time,
+    recordedAt: new Date(`${TRACE_BASE_DAY}T${trace.time}Z`),
     route: trace.route,
     modelId: trace.modelId,
     pop: trace.pop,

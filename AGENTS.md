@@ -83,11 +83,11 @@ Conflict order: `THEME_SPEC.md` > `CONSOLE_SPEC.md` > `AGENT_CONTRACT.md` > `REA
 
 ## 5. Routes
 
-`app/sitemap.ts` declares 17 public routes. The build renders 23 routes: those 17, the five
-metadata routes (`sitemap.xml`, `robots.txt`, `icon.svg`, `opengraph-image`, `twitter-image`), and
-`/_not-found`, which is deliberately outside the sitemap. Six routes are `force-dynamic` and read
-Postgres server-side — `/dashboard`, `/logs`, `/models`, `/publisher`, `/status`, `/wallet`; the
-other 17 are prerendered and render fixtures.
+`app/sitemap.ts` declares 17 public routes. The build renders 24 routes: those 17, the five
+metadata routes (`sitemap.xml`, `robots.txt`, `icon.svg`, `opengraph-image`, `twitter-image`),
+`/_not-found` (deliberately outside the sitemap), and the gateway API route. Eleven sitemap routes
+are `force-dynamic` and read Postgres server-side — `/`, `/auth`, `/combos`, `/dashboard`, `/keys`,
+`/logs`, `/models`, `/playground`, `/publisher`, `/status`, `/wallet`; the other six are static.
 
 | Route | Shell | What it is |
 |---|---|---|
@@ -99,6 +99,7 @@ other 17 are prerendered and render fixtures.
 | `/keys` | console | API keys: generate, rotate, revoke, spend caps, rate limits |
 | `/logs` | console | Request traces: filters, CSV export, timing waterfall, settlement breakdown. Reads `getConsoleData()` server-side |
 | `/wallet` | console (via `WalletView`) | Credits wallet: amount and rail selection, token yield, deposit simulation, ledger. Reads `getConsoleData()` server-side |
+| `/api/v1/chat/completions` | API | The only write path: resolves a combo or model, bills at pool rates, inserts a `traces` row, adds to `api_keys.spend_micros`. Simulated completion; key check is a prefix match, not authentication |
 | `/publisher` | console (via `PublisherView`) | Publisher console: earnings, payout settings, capacity nodes. Reads `getConsoleData()` server-side |
 | `/auth` | standalone (logo + `ThemeSwitcher`) | Split sign in / sign up with validated form and simulated OAuth |
 | `/docs` | site header/footer | Docs: quickstart, three API surfaces, coding agent setup, live code panel |

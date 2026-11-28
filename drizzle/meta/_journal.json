@@ -15,6 +15,13 @@
       "when": 1795791353257,
       "tag": "0001_dazzling_landau",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1795839679170,
+      "tag": "0002_chubby_diamondback",
+      "breakpoints": true
     }
   ]
 }

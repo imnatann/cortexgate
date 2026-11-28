@@ -7,7 +7,7 @@ This is a concept interface, not a billing system: no payment rail, no auth prov
 call.
 
 Status: builds green. `npm run typecheck` and `npm run build` both exit 0 and the build renders
-23 routes (12 prerendered, 11 dynamic). The app needs nothing on the machine besides Node.
+24 routes (12 prerendered, 12 dynamic). The app needs nothing on the machine besides Node.
 
 ## Run
 
@@ -55,6 +55,40 @@ npm run db:generate   # drizzle-kit generate: write SQL from lib/db/schema.ts in
 npm run db:migrate    # drizzle-kit migrate: apply pending migrations (needs DATABASE_URL)
 npm run db:seed       # load the fixtures into all eleven tables (needs DATABASE_URL)
 ```
+
+## Gateway endpoint
+
+`POST /api/v1/chat/completions` is the one route that writes. It resolves a combo slug or a model id,
+bills the request at that model's pool rates, records a `traces` row, and adds the charge to the
+key's `spend_micros`.
+
+```bash
+curl -X POST localhost:3000/api/v1/chat/completions \
+  -H "Authorization: Bearer sk-cg-9e21" -H "content-type: application/json" \
+  -d '{"model":"combo/coding-pro","messages":[{"role":"user","content":"hi"}]}'
+```
+
+The response is an [OI]-shaped completion with `usage`, plus `x-cortexgate-trace-id`,
+`x-cortexgate-cost-micros` and `x-cortexgate-simulated: true`. The request appears at the top of
+`/logs` and `/dashboard` immediately, and the key's spend moves on `/keys`.
+
+What it refuses, and why:
+
+| Case | Status | Reason |
+|---|---|---|
+| No `DATABASE_URL` | 503 | A request that is not recorded as a trace is not a request this build can honour |
+| Key prefix not in `api_keys` | 401 | |
+| Key not scoped to that route | 403 | `allowedRoutes` must contain the slug, the model id, or `All models` |
+| `spend + cost` over the cap | 402 | |
+| `stream: true` | 400 | Streaming is not implemented; the message says so |
+| Unknown model or combo | 404 | |
+
+Three limits worth stating plainly. **The completion text is simulated** — this repo has no upstream
+credentials, so the body is a fixed reply and the `x-cortexgate-simulated` header says so. **The key
+check is a demo boundary, not authentication**: keys are seeded as display prefixes such as
+`sk-cg-1c77...8d3b`, so any token beginning one of them is accepted; real keys need a hash column
+first. **Only one hop is billed**: a combo resolves to its PRIMARY step, and no failover is
+attempted, so the trace never shows the `FAILOVER` status the seeded rows demonstrate.
 
 ### Provisioning (local)
 
@@ -114,7 +148,7 @@ library, no icon package and no chart library: charts and icons are hand-built c
 
 ## Routes
 
-The build renders 23 routes: 17 sitemap pages (6 prerendered, 11 dynamic), 5 metadata routes, and
+The build renders 24 routes: 17 sitemap pages (6 prerendered, 11 dynamic), 5 metadata routes, one API route, and
 `/_not-found`.
 
 | Route | Shell | What it is |
@@ -285,7 +319,7 @@ says "Daylight and Graphite" where all five themes work.
 | Gate | Pass condition | Last result |
 |---|---|---|
 | `npm run typecheck` | exit 0, no errors | 0 |
-| `npm run build` | exit 0, 23 routes (12 static, 11 dynamic) | 0, 23 routes |
+| `npm run build` | exit 0, 24 routes (12 static, 12 dynamic) | 0, 24 routes |
 | Browser sweep | 5 themes x 17 pages x 4 viewports: no overflow, one `h1`, no leaked radius, no console errors | 340 cells, 0 findings |
 | Route smoke | every page and metadata route responds 200, unknown path 404 | pass |
 

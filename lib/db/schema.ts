@@ -7,6 +7,7 @@ import {
   pgTable,
   primaryKey,
   text,
+  timestamp,
 } from "drizzle-orm/pg-core";
 import type {
   ApiKeyRow,
@@ -91,8 +92,10 @@ export const comboSteps = pgTable(
 
 export const traces = pgTable("traces", {
   id: text("id").primaryKey(),
-  // Display-only strings: `time` is a clock label ("14:02:11") with no date part to anchor a timestamp.
+  // Display-only string: `time` is a clock label ("14:02:11"). Ordering uses `recordedAt`, because
+  // a clock label sorts wrong the moment a trace crosses midnight.
   time: text("time").notNull(),
+  recordedAt: timestamp("recorded_at", { withTimezone: true }).notNull().defaultNow(),
   route: text("route").notNull(),
   modelId: text("model_id").notNull(),
   pop: text("pop").notNull(),

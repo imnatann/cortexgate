@@ -321,6 +321,40 @@ those fixtures. That the pages actually read the database was proved separately:
 An empty migrated database was also served: all eleven data routes returned 200 with no `NaN`,
 `Infinity` or `[object Object]` in the visible text, each showing its own empty state.
 
+### Gateway endpoint
+
+`POST /api/v1/chat/completions` is the first write path in the app: it resolves a combo slug or a
+model id, bills at that model's pool rates, inserts a `traces` row and adds the charge to
+`api_keys.spend_micros`. Every console route was read-only before this.
+
+The endpoint refuses rather than fakes. No `DATABASE_URL` returns 503, because a request whose trace
+cannot be recorded is not a request this build can honour — it does not fall back to an in-memory
+trace. An unknown prefix returns 401, a key whose `allowedRoutes` omits the route returns 403, a
+request that would exceed the cap returns 402, `stream: true` returns 400 with the reason, and an
+unknown model returns 404.
+
+**A defect the endpoint exposed.** The first version inserted the trace and returned 200, but the
+request never appeared in `/logs`. `traces.time` is a display label (`"14:22:07"`) and the loader
+ordered by `desc(time)`, so a trace stamped `04:21:43` sorted *below* every seeded row. A text clock
+is not a sort key once records cross midnight, which is exactly what a live endpoint produces.
+Fixed by adding `traces.recorded_at timestamptz not null default now()` in migration `0002`: the
+loader orders by it, the seed derives it from the label on the fixture base day so seeds stay
+deterministic, and the gateway stamps the real instant. `time` remains the display label.
+
+**A test that was lying.** The first no-database check used `env -u DATABASE_URL`, and the endpoint
+answered 200. `next start` loads `.env` itself, so the variable was never actually absent. Re-run
+with `.env` moved aside: 503 from the gateway, 200 from every page. The earlier fixture-mode parity
+checks were weak for the same reason — seeded rows equal the fixtures by construction, so identical
+rendered text proves nothing on its own. The probe that edited a row and watched the page change is
+the check that actually carries weight.
+
+Verified by curl against the local cluster: 200 on an allowed combo (resolved to
+`anthropic/claude-3.7-sonnet`, 142 micros, trace visible on `/logs` and `/dashboard`, key spend
+moved 42180000 to 42180142), 200 on a direct model with an `All models` key, 401 without a key, 403
+out of scope, 402 over cap, 404 unknown, 400 for `stream` and for empty `messages`, 503 without a
+database. Cost arithmetic cross-checked by hand: `(10 x 660000 + 41 x 3300000) / 1e6 = 142`.
+`npm run typecheck` clean; `next build` exit 0 with 24 routes.
+
 ## Open items
 
 - `CONSOLE_SPEC.md` section 1 is stale (two themes, `cg-theme`).
@@ -329,8 +363,13 @@ An empty migrated database was also served: all eleven data routes returned 200 
   guarded only by the one-off checks recorded above, not by a test.
 - Scalar aggregates and chart series stay fixtures even on the wired routes, because they are not
   table rows; only `/about`, `/contact`, `/docs` and the legal pages hold no data at all.
-- Nothing is written back to the database from the UI: creating a key, saving a combo, pausing a
-  node and simulating a deposit are all local React state that a reload discards.
+- Nothing is written back from the UI: creating a key, saving a combo, pausing a node and simulating
+  a deposit are still local React state that a reload discards. The gateway endpoint is the only
+  writer, and it writes only `traces` and `api_keys.spend_micros`.
+- The gateway's key check is a prefix match against the seeded display prefixes, not authentication;
+  real keys need a `key_hash` column and a hash comparison before this can face the internet.
+- The gateway resolves a combo to its PRIMARY step and never fails over, so a real request cannot
+  produce the `FAILOVER` or `CACHE HIT` traces the seeded rows show.
 - The local cluster's data lives only in `.pgdata/`, which is gitignored and unbacked; losing that
   directory means re-running `db:migrate && db:seed`.
 - There is no integration test against a real database. The loader's invariants are still checked
