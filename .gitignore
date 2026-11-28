@@ -32,3 +32,6 @@ yarn-error.log*
 
 # local Postgres data directory (npm run db:up)
 .pgdata/
+
+# database dumps (npm run db:dump)
+backups/
