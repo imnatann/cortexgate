@@ -173,3 +173,50 @@ export const apiKeys = pgTable("api_keys", {
   zeroRetention: boolean("zero_retention").notNull(),
   createdAt: text("created_at").notNull(),
 });
+
+// Provider config editable from the UI. id matches the adapter id in lib/providers/registry.ts.
+export const gatewayProviders = pgTable("gateway_providers", {
+  id: text("id").primaryKey(),
+  label: text("label").notNull(),
+  protocol: text("protocol").notNull(), // "openai" | "anthropic" | "responses"
+  baseUrl: text("base_url").notNull(), // "" means "fall back to <PREFIX>_BASE_URL"
+  enabled: boolean("enabled").notNull().default(true),
+  askPct: doublePrecision("ask_pct").notNull().default(88),
+  maxConcurrent: integer("max_concurrent").notNull().default(4),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const gatewayAccounts = pgTable("gateway_provider_accounts", {
+  id: text("id").primaryKey(),
+  providerId: text("provider_id")
+    .notNull()
+    .references(() => gatewayProviders.id, { onDelete: "cascade" }),
+  label: text("label").notNull(),
+  // Plaintext; never returned to the client, masked in the UI.
+  credential: text("credential").notNull(),
+  status: text("status").$type<"enabled" | "disabled" | "invalid">().notNull(),
+  plan: text("plan").notNull(),
+  usageNote: text("usage_note").notNull(),
+  earningsMicros: bigint("earnings_micros", { mode: "number" }).notNull(),
+  lastChecked: text("last_checked").notNull(),
+  createdAt: text("created_at").notNull(),
+});
+
+export const gatewayProviderModels = pgTable(
+  "gateway_provider_models",
+  {
+    providerId: text("provider_id")
+      .notNull()
+      .references(() => gatewayProviders.id, { onDelete: "cascade" }),
+    modelId: text("model_id").notNull(),
+    serving: boolean("serving").notNull().default(true),
+    askPct: doublePrecision("ask_pct").notNull().default(88),
+    marketInMicros: bigint("market_in_micros", { mode: "number" }).notNull(),
+    marketOutMicros: bigint("market_out_micros", { mode: "number" }).notNull(),
+    earningsMicros: bigint("earnings_micros", { mode: "number" }).notNull(),
+    requests: integer("requests").notNull(),
+    tokens: integer("tokens").notNull(),
+    cachedTokens: integer("cached_tokens").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.providerId, t.modelId] })],
+);

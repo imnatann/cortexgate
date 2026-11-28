@@ -29,6 +29,9 @@ import {
   apiKeys,
   comboSteps,
   combos,
+  gatewayAccounts,
+  gatewayProviderModels,
+  gatewayProviders,
   ledgerEntries,
   models,
   policyRows,
@@ -52,10 +55,83 @@ const stepRows = COMBOS.flatMap((combo) =>
   combo.steps.flatMap((step, position) => toComboStepRow(combo.id, position, step)),
 );
 
+// Ids match lib/providers/registry.ts; baseUrl "" falls back to the adapter's <PREFIX>_BASE_URL.
+const GATEWAY_PROVIDER_ROWS: (typeof gatewayProviders.$inferInsert)[] = [
+  { id: "codebuddy", label: "CodeBuddy", protocol: "openai" },
+  { id: "codebuddy-cn", label: "CodeBuddy CN", protocol: "openai" },
+  { id: "deepaicode", label: "DeepAICode", protocol: "openai" },
+  { id: "cline", label: "Cline", protocol: "openai" },
+  { id: "codex", label: "Codex", protocol: "responses" },
+  { id: "claude", label: "Claude", protocol: "anthropic" },
+].map((p) => ({ ...p, baseUrl: "", enabled: true, askPct: 88, maxConcurrent: 4 }));
+
+const GATEWAY_ACCOUNT_ROWS: (typeof gatewayAccounts.$inferInsert)[] = [
+  {
+    id: "codex-oauth-1",
+    providerId: "codex",
+    label: "[OC] OAuth",
+    credential: "demo-access-token-1",
+    status: "enabled",
+    plan: "Plus",
+    usageNote: "Session (5h) 98% left",
+    earningsMicros: 13300,
+    lastChecked: "synced 1m ago",
+    createdAt: "2026-11-20",
+  },
+  {
+    id: "codex-oauth-2",
+    providerId: "codex",
+    label: "Backup OAuth",
+    credential: "demo-access-token-2",
+    status: "enabled",
+    plan: "Plus",
+    usageNote: "Session (5h) 98% left",
+    earningsMicros: 342700,
+    lastChecked: "synced 1m ago",
+    createdAt: "2026-11-20",
+  },
+];
+
+const GATEWAY_MODEL_ROWS: (typeof gatewayProviderModels.$inferInsert)[] = [
+  {
+    providerId: "codex",
+    modelId: "gpt-5.6-luna",
+    marketInMicros: 36,
+    marketOutMicros: 205,
+    earningsMicros: 352000,
+    requests: 3813,
+    tokens: 236000000,
+    cachedTokens: 172000000,
+  },
+  {
+    providerId: "codex",
+    modelId: "gpt-5.6-sol",
+    marketInMicros: 2101,
+    marketOutMicros: 13104,
+    earningsMicros: 1039200,
+    requests: 561,
+    tokens: 4500000,
+    cachedTokens: 1800000,
+  },
+  {
+    providerId: "codex",
+    modelId: "gpt-6-astra",
+    marketInMicros: 9968,
+    marketOutMicros: 30583,
+    earningsMicros: 1477400,
+    requests: 467,
+    tokens: 7800000,
+    cachedTokens: 6800000,
+  },
+].map((m) => ({ ...m, serving: true, askPct: 88 }));
+
 // package.json is CJS, so no top-level await. One transaction: a failed seed never leaves the
 // tables half-wiped.
 async function main() {
   await db.transaction(async (tx) => {
+    await tx.delete(gatewayProviderModels);
+    await tx.delete(gatewayAccounts);
+    await tx.delete(gatewayProviders);
     await tx.delete(comboSteps);
     await tx.delete(combos);
     await tx.delete(traces);
@@ -80,13 +156,18 @@ async function main() {
     await tx.insert(statusRegions).values(STATUS_REGIONS.map(toStatusRegionRow));
     await tx.insert(policyRows).values(POLICY_ROWS.map(toPolicyRow));
     await tx.insert(apiKeys).values(KEY_ROWS.map(toKeyRow));
+    await tx.insert(gatewayProviders).values(GATEWAY_PROVIDER_ROWS);
+    await tx.insert(gatewayAccounts).values(GATEWAY_ACCOUNT_ROWS);
+    await tx.insert(gatewayProviderModels).values(GATEWAY_MODEL_ROWS);
   });
 
   console.log(
     `seeded ${PROVIDERS.length} providers, ${MODELS.length} models, ${COMBOS.length} combos, ` +
       `${stepRows.length} steps, ${TRACES.length} traces, ${LEDGER.length} ledger entries, ` +
       `${NODES.length} nodes, ${POPS.length} pops, ${STATUS_REGIONS.length} regions, ` +
-      `${POLICY_ROWS.length} policies, ${KEY_ROWS.length} keys`,
+      `${POLICY_ROWS.length} policies, ${KEY_ROWS.length} keys, ` +
+      `${GATEWAY_PROVIDER_ROWS.length} gateway providers, ${GATEWAY_ACCOUNT_ROWS.length} accounts, ` +
+      `${GATEWAY_MODEL_ROWS.length} gateway models`,
   );
 }
 

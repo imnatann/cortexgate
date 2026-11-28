@@ -68,27 +68,10 @@ export function getProvider(id: string): ProviderAdapter | undefined {
   return PROVIDERS.find((provider) => provider.id === id);
 }
 
-/** A provider is usable only when it has both a base URL and a credential. */
-export function isConfigured(provider: ProviderAdapter): boolean {
+/** A provider is env-configured only when it has both a base URL and a credential. */
+export function isEnvConfigured(provider: ProviderAdapter): boolean {
   const config = provider.config();
   return config.baseUrl !== "" && config.apiKey !== "";
-}
-
-/**
- * Which upstream answers this request.
- *
- * Explicit beats implicit: an `x-cortexgate-provider` header, then `CORTEXGATE_PROVIDER`, then the
- * single configured provider when there is exactly one. Anything ambiguous returns `null` so the
- * caller gets a simulated reply rather than a request sent to a guessed upstream.
- */
-export function resolveProvider(explicit?: string | null): ProviderAdapter | null {
-  const wanted = (explicit ?? process.env.CORTEXGATE_PROVIDER ?? "").trim().toLowerCase();
-  if (wanted !== "") {
-    const found = getProvider(wanted);
-    return found && isConfigured(found) ? found : null;
-  }
-  const configured = PROVIDERS.filter(isConfigured);
-  return configured.length === 1 ? configured[0]! : null;
 }
 
 /**

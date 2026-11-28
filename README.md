@@ -1,14 +1,14 @@
 # CortexGate
 
 Pay-as-you-go multi-LLM gateway and pooled inference marketplace, built as a Next.js 16 App Router
-site. Every metric, rate, balance, key and trace is a typed fixture in `lib/data.ts` — except the six
-data routes, which can optionally read Postgres; every interaction is local React state.
-This is a concept interface, not a billing system: no payment rail, no auth provider, and no live
-model call unless an upstream credential is configured. The gateway endpoint really streams SSE; see
-below.
+site. Every metric, rate, balance, key and trace is a typed fixture in `lib/data.ts` — except the
+twelve data routes, which can optionally read Postgres; every other interaction is local React
+state. This is a concept interface, not a billing system: no payment rail, no auth provider, and no
+live model call unless an upstream credential is configured. The gateway endpoint really streams
+SSE; see below.
 
 Status: builds green. `npm run typecheck` and `npm run build` both exit 0 and the build renders
-24 routes (12 prerendered, 12 dynamic). The app needs nothing on the machine besides Node.
+25 routes (12 prerendered, 13 dynamic). The app needs nothing on the machine besides Node.
 
 ## Run
 
@@ -21,30 +21,32 @@ npm run typecheck  # tsc --noEmit
 ```
 
 Node 20+ required. Nothing else is needed: with no environment file the site runs entirely on the
-fixtures. A local Postgres database can back the eleven data routes; see below. `NEXT_PUBLIC_SITE_URL`
+fixtures. A local Postgres database can back the twelve data routes; see below. `NEXT_PUBLIC_SITE_URL`
 optionally overrides the canonical origin used for metadata, sitemap and absolute links; it defaults
 to `https://cortexgate.ai`.
 
 ## Database (optional)
 
 The site runs with zero setup. With no `DATABASE_URL`, every route renders from the fixtures in
-`lib/data.ts`. A Postgres database can hold the whole dataset, and eleven routes read it: `/`,
-`/auth`, `/combos`, `/dashboard`, `/keys`, `/logs`, `/models`, `/playground`, `/publisher`,
-`/status` and `/wallet`. The other twelve are static pages with no table data in them.
+`lib/data.ts`. A Postgres database can hold the whole dataset, and twelve routes read it: `/`,
+`/auth`, `/combos`, `/dashboard`, `/keys`, `/logs`, `/models`, `/playground`, `/providers`,
+`/publisher`, `/status` and `/wallet`. The other twelve are static pages with no table data in them.
 
-What it stores: eleven tables. `providers` (twelve pools) and `models` (twenty catalog entries) are the
-model orderbook. `combos` and `combo_steps` are the fallback chains, one step row per position.
+What it stores: fourteen tables. `providers` (twelve pools) and `models` (twenty catalog entries) are
+the model orderbook. `combos` and `combo_steps` are the fallback chains, one step row per position.
 `traces` holds request traces, `ledger_entries` the wallet ledger, `publisher_nodes` the capacity
 nodes, `pops` the edge points of presence, `status_regions` the per-region uptime rows,
-`policy_rows` the routing policies and `api_keys` the key list. Everything else — scalar aggregates
-(`balanceUsd`, `publisherKpi`, `statusHeadline`, `dashboardKpi`, `keysSpendTotal` and
-friends) and the chart series — stays a typed fixture in `lib/data.ts`, because none of them is a
-row in any table. `traceWaterfall` is the one exception worth naming: it describes a single request
-by id and is used only when that request is present in `traces`. There is still no auth, no payment
-rail and no live model call unless a provider credential is configured.
+`policy_rows` the routing policies and `api_keys` the key list. The last three are gateway
+configuration: `gateway_providers` (one row per upstream adapter), `gateway_provider_accounts`
+(credentials, many per provider) and `gateway_provider_models` (per-model serving state and ask).
+Everything else — scalar aggregates (`balanceUsd`, `publisherKpi`, `statusHeadline`, `dashboardKpi`,
+`keysSpendTotal` and friends) and the chart series — stays a typed fixture in `lib/data.ts`, because
+none of them is a row in any table. `traceWaterfall` is the one exception worth naming: it describes
+a single request by id and is used only when that request is present in `traces`. There is still no
+auth, no payment rail and no live model call unless a provider credential is configured.
 
 `DATABASE_URL` is the only variable this path needs, and it is read at request time, so the build
-needs no secret. The eleven data routes read server-side and are `force-dynamic`; the other twelve
+needs no secret. The twelve data routes read server-side and are `force-dynamic`; the other twelve
 stay prerendered.
 
 The console chrome reads the database too: the sidebar balance is the ledger head and the edge chip
@@ -54,7 +56,7 @@ show a balance that disagrees with `/wallet`.
 ```bash
 npm run db:generate   # drizzle-kit generate: write SQL from lib/db/schema.ts into drizzle/
 npm run db:migrate    # drizzle-kit migrate: apply pending migrations (needs DATABASE_URL)
-npm run db:seed       # load the fixtures into all eleven tables (needs DATABASE_URL)
+npm run db:seed       # load the fixtures into all fourteen tables (needs DATABASE_URL)
 ```
 
 ## Gateway endpoint
@@ -106,13 +108,39 @@ lists the providers. Nothing else in the app knows an upstream's URL, headers or
 | `claude` | `anthropic` | `CLAUDE` | Messages envelope: `system` is a top-level field and `max_tokens` is required (defaults to 1024 here) |
 
 `GET /api/v1/chat/completions` returns the same list with `configured: true/false`, and `/status`
-renders it as a **Gateway upstreams** section: one card per adapter, its protocol, and — when it has
-no credentials — the two env var names it needs. Both read `isConfigured()` from the same registry,
-so the page, the endpoint and the gateway cannot disagree about what is reachable.
+renders it as a **Gateway upstreams** section: one card per adapter, its protocol, its account count,
+and — when it is unreachable — the two env var names it needs. Both read `loadProviderSettings()`
+from `lib/providers/settings.ts`, the same loader the gateway uses, so the page, the endpoint and
+the gateway cannot disagree about what is reachable.
 
-That section is read-only by design. Credentials live in the environment and are read per request,
-so a browser cannot change them; an editable provider form would need a table plus a decision about
-where the secret is stored, and neither exists.
+### Configuring providers
+
+`/providers` is the console page for the six adapters. One tab per upstream, each carrying a
+`configured` / `no key` / `no base url` / `disabled` chip, and three panels:
+
+- **Settings** — base URL, enabled, ask percentage (50–99.9) and max concurrency (1–64), saved to the
+  adapter's `gateway_providers` row.
+- **Accounts** — add one account with a label and credential, or bulk-paste JSON (an array of
+  credential strings, an array of `{ credential }` or `{ accessToken }` objects, a single object, or
+  `{ "accounts": [...] }`; a credential already stored for that provider is skipped, so a re-paste
+  adds only the new ones), and enable, disable or delete a stored account. Each row is a
+  `gateway_provider_accounts` row.
+- **Models** — one row per `gateway_provider_models` entry with a serving toggle and an ask
+  percentage, saved per model, beside the market in/out rates, earnings, requests, tokens and cached
+  tokens.
+
+Configuration resolves per request, per provider, in this order: **database row → environment
+variables → nothing**. A row with an empty `baseUrl` inherits `<PREFIX>_BASE_URL` rather than meaning
+"unset", so adding an account does not require retyping the host, and the first `status = "enabled"`
+account's credential beats `<PREFIX>_API_KEY`. The loader also returns a `missing` field (`none`,
+`baseUrl`, `credential` or `disabled`) so a chip names what actually blocks a request. Two loaders
+exist on purpose: `loadProviderSettings()` is page-safe and hands the UI only masked credentials,
+while `resolveConfig(adapter)` is called by the gateway route and returns the real key.
+
+**Security limit, stated plainly:** credentials are stored in plaintext in Postgres. The UI only ever
+receives a mask — the first six and last four characters, dots for anything ten characters or
+shorter — and the real value is read server-side on each request. `/providers` sits behind no auth,
+so this is a local concept app: do not paste a real key into it.
 
 ### Adding a provider
 
@@ -121,7 +149,9 @@ A Chat-Completions-shaped upstream needs no new translation code: call `createOp
 `staticHeaders`, `forceStream` or `requireSystem`. Anything else gets a file in `lib/providers/`
 implementing `ProviderAdapter` (`buildRequest`, `parseEvent`, `parseResponse`) — `anthropic.ts` and
 `responses.ts` are the two worked examples. Either way, add one entry to `PROVIDERS` in
-`lib/providers/registry.ts` and set `<PREFIX>_BASE_URL` and `<PREFIX>_API_KEY`. No route changes.
+`lib/providers/registry.ts` and set `<PREFIX>_BASE_URL` and `<PREFIX>_API_KEY`. A
+`gateway_providers` row is optional — without one the adapter reads the env pair — but the seed
+writes one per adapter so `/providers` can edit it. No route changes.
 
 Selection is explicit header first, then `CORTEXGATE_PROVIDER`, then the single configured provider;
 with none of those, the request is answered from the simulated reply. Pinning a known but
@@ -137,12 +167,12 @@ What it refuses, and why:
 | Key not scoped to that route | 403 | `allowedRoutes` must contain the slug, the model id, or `All models` |
 | `spend + cost` over the cap | 402 | The check is a pre-flight estimate: prompt tokens are estimated at 4 characters each and the output side assumes `max_tokens` (default 1024). The real charge comes from upstream-reported usage, so a request can finish slightly over the cap |
 | Unknown model or combo | 404 | |
-| Pinned provider known but unconfigured | 503 | `provider_unavailable`; the message names the two env vars it needs |
+| Pinned provider known but unconfigured | 503 | `provider_unavailable`; the message names the `<PREFIX>_BASE_URL`/`<PREFIX>_API_KEY` pair it would otherwise read |
 | Pinned provider id unknown | 400 | The body lists the known ids |
 
 Three limits worth stating plainly. **Streaming is real; the completion text is still simulated when
-no provider is configured.** With no `<PREFIX>_BASE_URL`/`_API_KEY` pair set, no upstream is
-reachable, so the body is a fixed reply split into word-sized deltas and the
+no provider is configured.** With no base URL and credential from either a database row or the env
+pair, no upstream is reachable, so the body is a fixed reply split into word-sized deltas and the
 `x-cortexgate-simulated` header says so. **The key check is a demo boundary, not authentication**:
 keys are seeded as display prefixes such as `sk-cg-1c77...8d3b`, so any token beginning one of them
 is accepted; real keys need a hash column first. **Only one hop is billed**: a combo resolves to its
@@ -198,7 +228,7 @@ together — so a failed seed leaves the previous rows intact instead of empty t
 | `react`, `react-dom` | 19.3.1 | UI and local state |
 | `three` | 0.187.0 | Landing hero only, loaded by dynamic import |
 | `drizzle-orm` | 0.45.4 | Typed Postgres queries for the optional console data |
-| `pg` | 8.23.1 | Postgres driver, used only in `lib/db/queries.ts` and `lib/db/seed.ts` |
+| `pg` | 8.23.1 | Postgres driver, reached only through `lib/db/` (`getDb()` in `queries.ts`) |
 | `typescript` | 5.9 (`strict`) | Types |
 | `@types/*` | node 24, react 19, three 0.187 | Types |
 
@@ -208,8 +238,8 @@ library, no icon package and no chart library: charts and icons are hand-built c
 
 ## Routes
 
-The build renders 24 routes: 17 sitemap pages (6 prerendered, 11 dynamic), 5 metadata routes, one API route, and
-`/_not-found`.
+The build renders 25 routes: 17 sitemap pages (6 prerendered, 11 dynamic), `/providers` (dynamic,
+outside the sitemap), 5 metadata routes, one API route, and `/_not-found`.
 
 | Route | Shell | What it is |
 |---|---|---|
@@ -219,6 +249,7 @@ The build renders 24 routes: 17 sitemap pages (6 prerendered, 11 dynamic), 5 met
 | `/playground` | console | Arena: single, side-by-side and combo modes with simulated streaming |
 | `/combos` | console | Studio: editable fallback chain, blended rate, routing and caching policy |
 | `/keys` | console | API keys: generate, rotate, revoke, spend caps, rate limits |
+| `/providers` | console | Upstream config: one tab per adapter with a settings form, account panel (add, bulk paste, enable/disable/delete) and per-model serving and ask table. Reads the gateway tables and `getConsoleData()` server-side |
 | `/logs` | console | Request traces: filters, CSV export, timing waterfall, settlement breakdown. Reads traces, models and pops server-side |
 | `/wallet` | console | Credits wallet: amount and rail selection, token yield, deposit simulation, ledger. Reads the ledger server-side |
 | `/publisher` | console | Publisher console: earnings, payout settings, capacity nodes. Reads publisher nodes server-side |
@@ -254,14 +285,17 @@ components/
                          SpendBar, CodeBlock, SearchDialog, ThemeSwitcher, icons.tsx
   ui/charts/             Sparkline, AreaChart, BarChart
   auth/ dashboard/ models/ playground/ combos/ keys/ logs/ wallet/ publisher/
+  providers/             ProvidersManager (tabs), ProviderSettingsPanel, AccountsPanel, ModelTable
   docs/ status/ landing/  feature components per route
 lib/
   data.ts                typed fixtures, 1690 lines
   format.ts              usd, compactTokens, ms, pct, shortHash, classNames
   seo.ts                 SITE_URL, SITE_NAME, absoluteUrl, pageMetadata
   themes.ts              the five-theme registry
-  db/                    schema.ts (eleven tables), map.ts, queries.ts, seed.ts
-drizzle/                 0000_sharp_shockwave.sql, 0001_dazzling_landau.sql plus meta/
+  providers/             adapters: types, sse, openai, anthropic, responses, registry, gateway;
+                         settings.ts resolves config DB-first with env fallback and masks credentials
+  db/                    schema.ts (fourteen tables), map.ts, queries.ts, seed.ts
+drizzle/                 0000_sharp_shockwave.sql … 0003_broad_orphan.sql plus meta/
 drizzle.config.ts        drizzle-kit config, reads DATABASE_URL
 public/
   AGENTS.md              agent brief served at /AGENTS.md
@@ -271,10 +305,12 @@ public/
 
 ## Data
 
-`lib/data.ts` is the single source for every fixture number on the site — and the seed for all
-eleven Postgres tables: 20 models, 12 providers, 6 combos, 160 request traces, 64 ledger rows, 24
-publisher nodes, 12 edge points of presence, 12 status regions, 12 policy rows and 10 API key rows,
-plus scalars for balance, 30-day spend, lifetime savings, catalog size and average discount.
+`lib/data.ts` is the single source for every fixture number on the site — and the seed for eleven of
+the fourteen Postgres tables: 20 models, 12 providers, 6 combos, 160 request traces, 64 ledger rows,
+24 publisher nodes, 12 edge points of presence, 12 status regions, 12 policy rows and 10 API key
+rows, plus scalars for balance, 30-day spend, lifetime savings, catalog size and average discount.
+The three gateway tables are seeded from `lib/db/seed.ts` itself: six adapter rows, two Codex
+accounts and three Codex models.
 
 Counts that can be derived are derived, so they cannot drift: the pool-node total is the sum of
 `providers`, the PoP headline is `POPS.length`, and the key spend total is the sum of the key rows.
@@ -379,7 +415,7 @@ says "Daylight and Graphite" where all five themes work.
 | Gate | Pass condition | Last result |
 |---|---|---|
 | `npm run typecheck` | exit 0, no errors | 0 |
-| `npm run build` | exit 0, 24 routes (12 static, 12 dynamic) | 0, 24 routes |
+| `npm run build` | exit 0, 25 routes (12 static, 13 dynamic) | 0, 25 routes |
 | Browser sweep | 5 themes x 17 pages x 4 viewports: no overflow, one `h1`, no leaked radius, no console errors | 340 cells, 0 findings |
 | Route smoke | every page and metadata route responds 200, unknown path 404 | pass |
 

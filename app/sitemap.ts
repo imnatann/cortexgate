@@ -11,6 +11,7 @@ const routes: [string, MetadataRoute.Sitemap[number]["changeFrequency"], number]
   ["/combos", "weekly", 0.8],
   ["/keys", "weekly", 0.8],
   ["/logs", "weekly", 0.8],
+  ["/providers", "weekly", 0.8],
   ["/wallet", "weekly", 0.8],
   ["/publisher", "weekly", 0.8],
   ["/auth", "monthly", 0.5],

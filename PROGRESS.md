@@ -1,10 +1,11 @@
 # Progress
 
 CortexGate is a concept interface for a pay-as-you-go multi-LLM gateway and pooled inference
-marketplace: a Next.js 16 App Router site whose interactions are local state. Eleven routes read an
-optional Postgres database through one loader; scalar aggregates and chart series remain typed
-fixtures in `lib/data.ts`. There is no live model call unless an upstream credential is configured;
-the gateway endpoint itself is real and streams SSE.
+marketplace: a Next.js 16 App Router site whose interactions are local state. Twelve routes read an
+optional Postgres database — eleven through one loader, `/providers` additionally through the
+gateway config loader; scalar aggregates and chart series remain typed fixtures in `lib/data.ts`.
+There is no live model call unless an upstream credential is configured; the gateway endpoint
+itself is real and streams SSE.
 
 Markdown in this directory is the source of truth. `THEME_SPEC.md` is authoritative for tokens,
 `CONSOLE_SPEC.md` for the console shell, `README.md` for routes and structure.
@@ -415,21 +416,65 @@ by curling the API.
 
 `/status` now carries a **Gateway upstreams** section: one card per adapter with its id, protocol,
 and a `configured` / `no key` chip, plus the two env var names it needs when unconfigured. It is
-server-rendered from the registry — no client JS, nothing to hydrate — and reads `isConfigured()`,
-the same function the gateway uses to decide whether it can forward.
+server-rendered from the registry — no client JS, nothing to hydrate — and read `isConfigured()`
+(since renamed `isEnvConfigured`), the same function the gateway used to decide whether it could
+forward.
 
 `envPrefix` moved onto the `ProviderAdapter` contract rather than being duplicated as a lookup table
 in the page: one source of truth for the env var names, which the 503 body and the docs also quote.
 
-Deliberately read-only. Adapter credentials live in the environment and are read on every request,
-so a form cannot write them; making them editable means a table and a decision about secret storage,
-and this build has neither. The section states that instead of offering a control that would not
-work.
+Read-only at that point: adapter credentials lived in the environment and were read on every
+request, so a form could not write them; making them editable meant a table and a decision about
+secret storage, and this build had neither. The next section lands exactly that.
 
 Verified: with no env, `/status` renders "0 of 6 adapters hold credentials" and six `no key` chips;
 with `CLINE_*` and `CODEX_*` set, "2 of 6" and exactly those two chips flip to `configured`, matching
 `GET /api/v1/chat/completions`. Env var names render without stray whitespace. `npm run typecheck`
 clean, `next build` exit 0 with 24 routes.
+
+### Editable provider configuration
+
+The gateway's upstream config is now editable from `/providers` instead of existing only as
+environment variables. Three tables carry it, and they are three because the shapes differ:
+
+- `gateway_providers` — one row per adapter, `id` matching the adapter id in
+  `lib/providers/registry.ts`: label, protocol, base URL, enabled, ask percentage, max concurrency.
+- `gateway_provider_accounts` — the credentials, many per provider, `provider_id` a foreign key with
+  `ON DELETE CASCADE`: label, credential, status, plan, usage note, earnings, last checked.
+- `gateway_provider_models` — per-model serving and ask, composite primary key `provider_id` +
+  `model_id`, same cascade: serving, ask percentage, market in/out micro-USD, earnings, requests,
+  tokens, cached tokens.
+
+One table would have meant a credential column repeated on every model row, or a JSON blob no query
+could filter by account status. The three have different cardinality (one provider → many accounts,
+one provider → many models) and are edited on different panels, so they are three rows of truth, not
+one denormalised one. Migration `drizzle/0003_broad_orphan.sql`; the seed writes six adapter rows,
+two Codex accounts and three Codex models.
+
+`lib/providers/settings.ts` resolves config per request, per provider: **database row → env vars →
+nothing**. An empty `baseUrl` on a row inherits `<PREFIX>_BASE_URL` instead of meaning "unset", so
+adding an account does not require retyping the host; the first `status = "enabled"` account's
+credential beats `<PREFIX>_API_KEY`. It exposes two loaders: `loadProviderSettings()` for pages,
+which masks every credential, and `resolveConfig(adapter)` for the gateway, which returns the real
+key. The registry's `isConfigured` became `isEnvConfigured`, because it can only see the
+environment; the gateway route and `/status` now ask the loader.
+
+**The bug the `missing` field fixed.** A `configured` boolean could not explain a provider. The
+seeded Codex row had two enabled accounts and an empty base URL, so the card and the tab both
+rendered "no key" — the chip named the wrong cause, because the accounts were fine and the base URL
+was missing. `missing: "none" | "baseUrl" | "credential" | "disabled"` is derived server-side and
+`/providers` reads it: Codex shows "no base url" until `CODEX_BASE_URL` or a row value exists.
+`/status` keeps its generic `configured` / `no key` pair and the two env var names below it.
+
+Verified in a real browser: set the Codex base URL to a local mock and it saved; added an account by
+form; bulk-pasted three entries with one duplicate and exactly two landed; toggled `gpt-5.6-sol`
+serving off and its ask to 75, and both survived a reload without a reseed; then called the gateway
+pinned to `codex` and the mock received `Authorization: Bearer demo-access-token-1` — the database
+credential, not the env one. `npm run typecheck` clean, `next build` exit 0 with 25 routes.
+
+Limitation, stated plainly: **credentials are stored in plaintext in Postgres**, and the UI only
+ever receives a mask. `/providers` has no auth in front of it, so this is a local concept app — do
+not paste a real key into it.
 
 ## Open items
 
@@ -445,15 +490,24 @@ clean, `next build` exit 0 with 24 routes.
   guarded only by the one-off checks recorded above, not by a test.
 - Scalar aggregates and chart series stay fixtures even on the wired routes, because they are not
   table rows; only `/about`, `/contact`, `/docs` and the legal pages hold no data at all.
-- Nothing is written back from the UI: creating a key, saving a combo, pausing a node and simulating
-  a deposit are still local React state that a reload discards. The gateway endpoint is the only
-  writer, and it writes only `traces` and `api_keys.spend_micros`.
+- Nothing is written back from the UI except `/providers`: creating a key, saving a combo, pausing a
+  node and simulating a deposit are still local React state that a reload discards. The gateway
+  endpoint writes only `traces` and `api_keys.spend_micros`; the `/providers` server actions write
+  the three gateway tables.
 - The gateway's key check is a prefix match against the seeded display prefixes, not authentication;
   real keys need a `key_hash` column and a hash comparison before this can face the internet.
 - The gateway resolves a combo to its PRIMARY step and never fails over, so a real request cannot
   produce the `FAILOVER` or `CACHE HIT` traces the seeded rows show.
 - The local cluster's data lives only in `.pgdata/`, which is gitignored and unbacked; losing that
   directory means re-running `db:migrate && db:seed`.
+- Provider credentials are stored in plaintext in `gateway_provider_accounts.credential`. A real
+  deployment needs encryption at rest or a secret manager, and auth in front of `/providers`.
+- There is no OAuth device flow. Accounts are pasted tokens; the reference product signs in per
+  account and refreshes the token, and this build does neither, so an expired credential only shows
+  up as a failed upstream call.
+- `maxConcurrent` and `askPct` are stored and displayed but not enforced: the gateway does not queue
+  against a per-provider concurrency limit, and it bills at the model's pool rates rather than the
+  ask price.
 - There is no integration test against a real database. The loader's invariants are still checked
   only against PGlite, so behaviour under the `pg` pool (connection reuse, concurrent requests) is
   unverified per run.

@@ -2,8 +2,9 @@ import { eq } from "drizzle-orm";
 import { apiKeys, comboSteps, combos, models, pops } from "@/lib/db/schema";
 import { getDb } from "@/lib/db/queries";
 import { respond } from "@/lib/providers/gateway";
-import { isConfigured, PROVIDERS, resolveProvider, upstreamModel } from "@/lib/providers/registry";
-import type { ChatMessage, ChatRequest } from "@/lib/providers/types";
+import { getProvider, upstreamModel } from "@/lib/providers/registry";
+import { loadProviderSettings, resolveConfig } from "@/lib/providers/settings";
+import type { ChatMessage, ChatRequest, ProviderAdapter } from "@/lib/providers/types";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -116,21 +117,45 @@ export async function POST(request: Request) {
     return fail(403, "permission_error", `Key \`${key.name}\` is not scoped to \`${routeName}\`.`);
   }
 
-  const provider = resolveProvider(request.headers.get("x-cortexgate-provider"));
+  const settings = await loadProviderSettings();
+  const wanted = (
+    request.headers.get("x-cortexgate-provider") ??
+    process.env.CORTEXGATE_PROVIDER ??
+    ""
+  )
+    .trim()
+    .toLowerCase();
 
-  // Refuse up front when the caller pinned a provider that cannot be reached, instead of silently
-  // answering from a different upstream than the one they asked for.
-  const pinned = (request.headers.get("x-cortexgate-provider") ?? "").trim().toLowerCase();
-  if (pinned !== "" && provider === null) {
-    const known = PROVIDERS.find((entry) => entry.id === pinned);
-    return fail(
-      known ? 503 : 400,
-      known ? "provider_unavailable" : "invalid_request_error",
-      known
-        ? `Provider \`${pinned}\` is not configured. Set ${known.id.toUpperCase().replace(/-/g, "_")}_BASE_URL and _API_KEY.`
-        : `Unknown provider \`${pinned}\`. Known: ${PROVIDERS.map((entry) => entry.id).join(", ")}.`,
-    );
+  let provider: ProviderAdapter | null = null;
+  if (wanted !== "") {
+    const known = settings.find((entry) => entry.id === wanted);
+    if (!known) {
+      return fail(
+        400,
+        "invalid_request_error",
+        `Unknown provider \`${wanted}\`. Known: ${settings.map((entry) => entry.id).join(", ")}.`,
+      );
+    }
+    // Refuse up front when the caller pinned a provider that cannot be reached, instead of silently
+    // answering from a different upstream than the one they asked for.
+    if (!known.configured) {
+      return known.missing === "disabled"
+        ? fail(503, "provider_unavailable", `Provider \`${wanted}\` is disabled. Enable it on /providers.`)
+        : fail(
+            503,
+            "provider_unavailable",
+            `Provider \`${wanted}\` is not configured. Set ${known.envPrefix}_BASE_URL and ${known.envPrefix}_API_KEY.`,
+          );
+    }
+    provider = getProvider(known.id) ?? null;
+  } else {
+    // Ambiguous means simulated: a request is never sent to a guessed upstream.
+    const usable = settings.filter((entry) => entry.configured);
+    provider = usable.length === 1 ? (getProvider(usable[0]!.id) ?? null) : null;
   }
+  const config = provider
+    ? (await resolveConfig(provider)).config
+    : { baseUrl: "", apiKey: "" };
 
   const promptTokens = countTokens(chat.messages.map((message) => message.content).join("\n"));
   const worstCase = Math.round(
@@ -153,6 +178,7 @@ export async function POST(request: Request) {
     routeName,
     pop: edge[0]?.code ?? "SGP-01",
     provider,
+    config,
     upstreamModelId: provider ? upstreamModel(model.id, provider) : model.id,
     request: chat,
     requestId: `req_${Math.floor(Math.random() * 0xfffffff)
@@ -164,13 +190,15 @@ export async function POST(request: Request) {
 
 /** Lists which upstreams are reachable, so an operator can debug config without reading env. */
 export async function GET() {
+  const settings = await loadProviderSettings();
   return Response.json({
     object: "list",
-    data: PROVIDERS.map((provider) => ({
+    data: settings.map((provider) => ({
       id: provider.id,
       label: provider.label,
       protocol: provider.protocol,
-      configured: isConfigured(provider),
+      configured: provider.configured,
+      enabled: provider.enabled,
     })),
   });
 }

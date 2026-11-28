@@ -2,7 +2,7 @@ import { eq, sql } from "drizzle-orm";
 import { apiKeys, traces } from "@/lib/db/schema";
 import type { getDb } from "@/lib/db/queries";
 import { chatChunk, readSse, SSE_DONE, sseFrame } from "./sse";
-import type { ChatRequest, ProviderAdapter, ProviderEvent } from "./types";
+import type { ChatRequest, ProviderAdapter, ProviderConfig, ProviderEvent } from "./types";
 
 type Db = NonNullable<ReturnType<typeof getDb>>;
 
@@ -26,6 +26,8 @@ export interface GatewayInput {
   routeName: string;
   pop: string;
   provider: ProviderAdapter | null;
+  /** Resolved upstream config, from the database when a row exists, else env. */
+  config: ProviderConfig;
   upstreamModelId: string;
   request: ChatRequest;
   requestId: string;
@@ -63,8 +65,7 @@ async function* collect(input: GatewayInput, promptTokens: number): AsyncGenerat
     return;
   }
 
-  const config = provider.config();
-  const { url, init } = provider.buildRequest(input.upstreamModelId, input.request, config);
+  const { url, init } = provider.buildRequest(input.upstreamModelId, input.request, input.config);
 
   let response: Response;
   try {

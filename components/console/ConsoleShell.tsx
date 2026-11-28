@@ -60,6 +60,7 @@ const NAV_GROUPS: NavGroup[] = [
     items: [
       { label: "API Keys", href: "/keys", icon: KeyIcon },
       { label: "Request Logs", href: "/logs", icon: LedgerIcon },
+      { label: "Upstream Providers", href: "/providers", icon: ServerIcon },
       { label: "Guardrails", href: "/status#guardrails", icon: ShieldIcon },
     ],
   },

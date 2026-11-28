@@ -8,7 +8,7 @@ import UptimeGrid from "@/components/status/UptimeGrid";
 import WhitepaperNotice from "@/components/status/WhitepaperNotice";
 import { statusHeadline } from "@/lib/data";
 import { getConsoleData } from "@/lib/db/queries";
-import { isConfigured, PROVIDERS } from "@/lib/providers/registry";
+import { loadProviderSettings } from "@/lib/providers/settings";
 import { ms, pct } from "@/lib/format";
 import styles from "./status.module.css";
 
@@ -72,11 +72,20 @@ const COMPLIANCE = [
   },
 ];
 
+const hostOf = (baseUrl: string) => {
+  try {
+    return new URL(baseUrl).hostname;
+  } catch {
+    return "not set";
+  }
+};
+
 export default async function StatusPage() {
   const data = await getConsoleData();
   const providers = data.providers;
+  const settings = await loadProviderSettings();
   const totalPoolNodes = providers.reduce((sum, provider) => sum + provider.poolNodes, 0);
-  const configuredUpstreams = PROVIDERS.filter(isConfigured).length;
+  const configuredUpstreams = settings.filter((entry) => entry.configured).length;
 
   return (
     <>
@@ -263,7 +272,7 @@ export default async function StatusPage() {
               <div>
                 <span className="eyebrow">Gateway upstreams</span>
                 <h2 id="upstreams-title" className={styles.sectionTitle}>
-                  {configuredUpstreams} of {PROVIDERS.length} adapters hold credentials
+                  {configuredUpstreams} of {settings.length} adapters hold credentials
                 </h2>
               </div>
               <p className={styles.sectionNote}>
@@ -274,8 +283,8 @@ export default async function StatusPage() {
             </div>
 
             <div className={styles.providerGrid}>
-              {PROVIDERS.map((adapter) => {
-                const configured = isConfigured(adapter);
+              {settings.map((adapter) => {
+                const configured = adapter.configured;
                 return (
                   <article className={styles.providerCard} key={adapter.id}>
                     <div className={styles.providerHead}>
@@ -292,7 +301,10 @@ export default async function StatusPage() {
                       </span>
                     </div>
                     <p className={styles.upstreamMeta}>
-                      <span className="mono">{adapter.id}</span> · {adapter.protocol}
+                      <span className="mono">{adapter.id}</span> · {adapter.protocol} ·{" "}
+                      <span className="mono">{hostOf(adapter.baseUrl)}</span> ·{" "}
+                      {adapter.accounts.length}{" "}
+                      {adapter.accounts.length === 1 ? "account" : "accounts"}
                     </p>
                     <p className={styles.upstreamMeta}>
                       {configured ? (

@@ -7,15 +7,19 @@ Operating notes for coding agents in `cortexgate-app`. Read this before touching
 
 A concept site for a pay-as-you-go multi-LLM gateway and pooled inference marketplace, built as a
 Next.js App Router app. Every metric, rate, balance, key, trace, and payout is a typed fixture in
-`lib/data.ts`. A Postgres schema of eleven tables exists, and six routes read it through
-`lib/db/queries.ts`: `/dashboard`, `/logs`, `/models`, `/publisher`, `/status` and `/wallet`. Scalar
-aggregates and chart series stay fixtures, the remaining twelve routes are static pages with no table data, and every
-interaction is local React state. There is no auth and no payment rail. The gateway endpoint does
-stream SSE and, when an upstream credential is configured, really calls it; with no provider
-configured its completion text is simulated and labeled as such. With no `DATABASE_URL`, those six
-routes fall back to the fixtures too.
+`lib/data.ts`. A Postgres schema of fourteen tables exists: eleven data tables read through
+`lib/db/queries.ts` by the console and public routes, and three gateway-config tables read by
+`lib/providers/settings.ts` for `/providers`, `/status` and the gateway. Twelve routes read Postgres
+server-side: `/`, `/auth`, `/combos`, `/dashboard`, `/keys`, `/logs`, `/models`, `/playground`,
+`/providers`, `/publisher`, `/status` and `/wallet`. Scalar aggregates and chart series stay
+fixtures, the remaining routes are static pages with no table data, and every other interaction is
+local React state. There is no auth and no payment rail. The gateway endpoint does stream SSE and,
+when an upstream credential is configured, really calls it; with no provider configured its
+completion text is simulated and labeled as such. With no `DATABASE_URL`, those twelve routes fall
+back to the fixtures (and the provider config to the environment) too.
 
-Do not add network calls outside `lib/providers/` (upstream) and `lib/db/queries.ts` (database).
+Do not add network calls outside `lib/providers/` (upstream) and the database access in `lib/db/`,
+`lib/providers/settings.ts` and `app/providers/actions.ts`.
 
 ## 2. Run
 
@@ -28,10 +32,10 @@ Do not add network calls outside `lib/providers/` (upstream) and `lib/db/queries
 | `npm run typecheck` | `tsc --noEmit` |
 | `npm run db:generate` | Generate SQL migrations from `lib/db/schema.ts` into `drizzle/` |
 | `npm run db:migrate` | Apply pending migrations (needs `DATABASE_URL`) |
-| `npm run db:seed` | Load the fixtures into all eleven tables (needs `DATABASE_URL`) |
+| `npm run db:seed` | Load the fixtures into all fourteen tables (needs `DATABASE_URL`) |
 
 Node 20+ required. The site runs on fixtures with no environment file; `DATABASE_URL` is needed only
-by `db:migrate`, `db:seed` and the six routes' server-side read.
+by `db:migrate`, `db:seed` and the twelve routes' server-side read.
 
 ## 3. Stack
 
@@ -59,16 +63,18 @@ No Tailwind. No UI kit. No animation library. Styling is CSS Modules plus the gl
 | Path | Contents |
 |---|---|
 | `app/` | One folder per route with `page.tsx` plus co-located `*.module.css`; global tokens in `globals.css`; `layout.tsx`; metadata routes |
+| `app/providers/` | `page.tsx` (dynamic console route, reads `loadProviderSettings()`), `actions.ts` (six server actions: `addAccount`, `bulkAddAccounts`, `setAccountStatus`, `deleteAccount`, `saveProviderSettings`, `saveModelSettings`), `providers.module.css` |
 | `components/brand/` | `Logo.tsx` |
 | `components/site/` | `SiteHeader.tsx`, `SiteFooter.tsx` (public routes) |
 | `components/console/` | `ConsoleShell.tsx` (sidebar, topbar, mobile drawer, `main#main`) |
 | `components/hero/` | `HeroStage.tsx` plus the Three.js `engine.ts` and its module CSS |
 | `components/ui/` | `Tabs`, `Toggle`, `CopyButton`, `Modal`, `Drawer`, `InlineNotice`, `StatusChip`, `SpendBar`, `CodeBlock`, `SearchDialog`, `ThemeSwitcher`, `icons.tsx`, `charts/` (`Sparkline`, `AreaChart`, `BarChart`) |
-| `components/<route>/` | Feature components, one folder per console/feature route: landing, auth, dashboard, models, playground, combos, keys, logs, wallet, publisher, docs, status |
+| `components/<route>/` | Feature components, one folder per console/feature route: landing, auth, dashboard, models, playground, combos, keys, logs, wallet, publisher, providers, docs, status |
+| `components/providers/` | `ProvidersManager` (tab list with `missing` chips), `ProviderSettingsPanel` (base URL, enabled, ask %, max concurrency), `AccountsPanel` (add, bulk paste, enable/disable/delete), `ModelTable` (serving toggle, ask %) |
 | `lib/` | `data.ts` (fixtures), `format.ts` (formatters), `seo.ts` (`SITE_NAME`, `SITE_URL`, `absoluteUrl`, `pageMetadata`), `themes.ts` (theme registry) |
-| `lib/db/` | `schema.ts` (Drizzle tables: `providers`, `models`, `combos`, `combo_steps`, `traces`, `ledger_entries`, `publisher_nodes`, `pops`, `status_regions`, `policy_rows`, `api_keys`), `map.ts` (row ↔ fixture types), `queries.ts` (the only database access: `getConsoleData`), `seed.ts` |
-| `lib/providers/` | Upstream adapters: `types.ts` (`ProviderAdapter` contract, `ProviderEvent`), `sse.ts` (de-frame and frame SSE), `openai.ts` (`createOpenAiAdapter` for Chat-Completions upstreams), `anthropic.ts` (Messages envelope), `responses.ts` ([OI] Responses API), `registry.ts` (the six providers plus selection), `gateway.ts` (upstream call, SSE translation, billing, trace) |
-| `drizzle/` | Generated SQL migrations (`0000_sharp_shockwave.sql`, `0001_dazzling_landau.sql`) plus `meta/` |
+| `lib/db/` | `schema.ts` (Drizzle tables: `providers`, `models`, `combos`, `combo_steps`, `traces`, `ledger_entries`, `publisher_nodes`, `pops`, `status_regions`, `policy_rows`, `api_keys`, plus the gateway config tables `gateway_providers`, `gateway_provider_accounts`, `gateway_provider_models`), `map.ts` (row ↔ fixture types), `queries.ts` (the console loader: `getConsoleData`), `seed.ts` |
+| `lib/providers/` | Upstream adapters: `types.ts` (`ProviderAdapter` contract, `ProviderEvent`), `sse.ts` (de-frame and frame SSE), `openai.ts` (`createOpenAiAdapter` for Chat-Completions upstreams), `anthropic.ts` (Messages envelope), `responses.ts` ([OI] Responses API), `registry.ts` (the six providers plus selection), `gateway.ts` (upstream call, SSE translation, billing, trace), `settings.ts` (DB-first config with env fallback: `loadProviderSettings` for pages, `resolveConfig` for the gateway, `maskCredential`) |
+| `drizzle/` | Generated SQL migrations (`0000_sharp_shockwave.sql` … `0003_broad_orphan.sql`) plus `meta/` |
 | `drizzle.config.ts` | drizzle-kit config; reads `DATABASE_URL` |
 | `public/` | Published static files: `AGENTS.md` (served at `/AGENTS.md`), `llms.txt` (served at `/llms.txt`), `deposit-qr.svg`. The `AGENTS.md` here is the agent brief for visitors, not this internal contract |
 
@@ -84,16 +90,19 @@ Spec docs, and which wins:
 Conflict order: `THEME_SPEC.md` > `CONSOLE_SPEC.md` > `AGENT_CONTRACT.md` > `README.md`/`DESIGN.md`.
 
 **One way to add an upstream.** A new provider is an adapter (or `createOpenAiAdapter`) plus one
-`PROVIDERS` entry in `lib/providers/registry.ts` plus `<PREFIX>_BASE_URL` and `<PREFIX>_API_KEY`.
-Never a branch inside the route: the route sees only `ProviderAdapter`.
+`PROVIDERS` entry in `lib/providers/registry.ts` plus `<PREFIX>_BASE_URL` and `<PREFIX>_API_KEY` —
+or, instead of the env pair, a `gateway_providers` row and accounts edited at `/providers`. Never a
+branch inside the route: the route sees only `ProviderAdapter`.
 
 ## 5. Routes
 
-`app/sitemap.ts` declares 17 public routes. The build renders 24 routes: those 17, the five
-metadata routes (`sitemap.xml`, `robots.txt`, `icon.svg`, `opengraph-image`, `twitter-image`),
-`/_not-found` (deliberately outside the sitemap), and the gateway API route. Eleven sitemap routes
-are `force-dynamic` and read Postgres server-side — `/`, `/auth`, `/combos`, `/dashboard`, `/keys`,
-`/logs`, `/models`, `/playground`, `/publisher`, `/status`, `/wallet`; the other six are static.
+`app/sitemap.ts` declares 17 public routes. The build renders 25 routes: those 17, `/providers`
+(dynamic console route, outside the sitemap), the five metadata routes (`sitemap.xml`, `robots.txt`,
+`icon.svg`, `opengraph-image`, `twitter-image`), `/_not-found` (deliberately outside the sitemap),
+and the gateway API route. Twelve routes read Postgres server-side — `/`, `/auth`, `/combos`,
+`/dashboard`, `/keys`, `/logs`, `/models`, `/playground`, `/providers`, `/publisher`, `/status`,
+`/wallet`; eleven of them are `force-dynamic` sitemap routes, `/providers` is dynamic without being
+in the sitemap, and the other six sitemap routes are static.
 
 | Route | Shell | What it is |
 |---|---|---|
@@ -103,6 +112,7 @@ are `force-dynamic` and read Postgres server-side — `/`, `/auth`, `/combos`, `
 | `/playground` | console | Arena: single, side-by-side and combo modes with simulated streaming |
 | `/combos` | console (via `CombosStudio`) | Studio: fallback chain editor, blended rate, routing and caching policy |
 | `/keys` | console | API keys: generate, rotate, revoke, spend caps, rate limits |
+| `/providers` | console | Upstream config: tab per adapter with `missing` chip, settings form (base URL, enabled, ask %, max concurrency), account panel (add, bulk paste JSON, enable/disable/delete), per-model serving and ask table. Reads the gateway tables via `loadProviderSettings()` and `getConsoleData()` server-side; its six server actions are the only UI writes to Postgres |
 | `/logs` | console | Request traces: filters, CSV export, timing waterfall, settlement breakdown. Reads `getConsoleData()` server-side |
 | `/wallet` | console (via `WalletView`) | Credits wallet: amount and rail selection, token yield, deposit simulation, ledger. Reads `getConsoleData()` server-side |
 | `/api/v1/chat/completions` | API | The only write path: resolves a combo or model, bills at pool rates, inserts a `traces` row, adds to `api_keys.spend_micros`, and streams SSE when `stream: true`. Upstreams come from the adapter registry in `lib/providers/registry.ts`; `GET` lists them. Key check is a prefix match, not authentication |
@@ -146,12 +156,20 @@ Non-negotiable. Each one is enforced by `THEME_SPEC.md`, `CONSOLE_SPEC.md`, or `
 - **Three documented WCAG deviations** in `THEME_SPEC.md` are the only allowed palette departures:
   adjusted `--ink-muted` per theme, graphite `--accent-ink` (dark ink instead of white), and dark
   status `-bg` values pre-composited over their surface. Do not "fix" them and do not add others.
-- **Money is bigint micro-USD; one data-access file.** Store USD-per-1M-token rates and balances as
+- **Money is bigint micro-USD; one data-access layer.** Store USD-per-1M-token rates and balances as
   `bigint` micro-USD columns (`pool_in_micros` and friends), never as a float or an `integer` —
   int4 caps at $2,147. `lib/db/map.ts` converts at the boundary. Display-only date and time strings
   (`traces.time`, `ledger_entries.date`, `api_keys.last_used`, `api_keys.created_at`) stay `text`.
-  `lib/db/queries.ts` is the only place allowed to touch the database. Upstream HTTP lives only in
-  `lib/providers/`, through the adapter contract. Never add a fetch or database call anywhere else.
+  `lib/db/queries.ts` is the console loader; the only other database access is
+  `lib/providers/settings.ts` (provider config) and the `/providers` server actions in
+  `app/providers/actions.ts`. Upstream HTTP lives only in `lib/providers/`, through the adapter
+  contract. Never add a fetch or database call anywhere else.
+- **Provider config is database-first, environment-second.** Per provider the resolution order is
+  database row → env vars → nothing: an empty `baseUrl` on a row inherits `<PREFIX>_BASE_URL` rather
+  than meaning "unset", and the first `status = "enabled"` account's credential beats
+  `<PREFIX>_API_KEY`. `loadProviderSettings()` in `lib/providers/settings.ts` is page-safe and
+  returns masked credentials only; `resolveConfig(adapter)` is gateway-only and returns the real
+  key. A credential never leaves the server unmasked — not in a prop, not in a page payload.
 - **No scroll-reveal effects, no entrance animations, no glow.** One cinematic moment (the hero);
   theme switches transition colour only, and `prefers-reduced-motion` removes it.
 
@@ -206,7 +224,7 @@ a parallel fixture when a field exists.
 | Gate | Pass condition |
 |---|---|
 | `npm run typecheck` | Exit 0, no errors |
-| `npm run build` | Exit 0, every route rendered; the eleven data routes report `ƒ (Dynamic)`, the other 12 static |
+| `npm run build` | Exit 0, every route rendered; the twelve data routes and the API route report `ƒ (Dynamic)`, the other 12 static |
 | Browser check | Load the changed route at 1440, 1024, 768, 390; check both a light and a dark theme; keyboard focus, Escape on overlays, no horizontal overflow at 390 |
 
 Do not report a change as done on the strength of reading the code.
