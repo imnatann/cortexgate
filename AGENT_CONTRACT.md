@@ -100,7 +100,7 @@ page. Never edit `app/globals.css`.
 - Keyboard: visible focus, Escape closes overlays, ARIA correct, 44px targets.
 - No horizontal page overflow at 390px. Wide tables scroll inside `.table-wrap`.
 - Responsive at 1440, 1024, 768, 390. Mobile first for tables: collapse to cards or scroll.
-- Daylight and Graphite themes both work: only use CSS variables, never a hard-coded hex in page CSS
+- All six themes work (`aurora` default): only use CSS variables, never a hard-coded hex in page CSS
   except inside an SVG chart fill that reads a variable.
 - One `<h1>` per page. Unique `metadata` title per route.
 - Use `next/link` for navigation, `next/image` is unnecessary (no bitmaps).

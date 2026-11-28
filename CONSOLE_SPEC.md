@@ -1,7 +1,7 @@
 # Institutional Clearinghouse spec (authoritative)
 
-Palette and theme names are owned by `THEME_SPEC.md` (five themes: daylight, archival, graphite,
-quant, sovereign). This file owns shell, layout, radii, type scale, and component primitives; where
+Palette and theme names are owned by `THEME_SPEC.md` (six themes: aurora, daylight, archival,
+graphite, quant, sovereign). This file owns shell, layout, radii, type scale, and component primitives; where
 the two disagree on colour, `THEME_SPEC.md` wins. Route structure, data fixtures, copy rules,
 and accessibility rules from `AGENT_CONTRACT.md` still apply.
 
@@ -13,7 +13,7 @@ under two seconds. No AI-template aesthetics.
 
 **Colour is owned by `THEME_SPEC.md`; this file does not restate it.** The palette used to be copied
 here as a two-theme table, which drifted the moment a third theme landed. Read `THEME_SPEC.md` for
-the five themes (`daylight`, `archival`, `graphite`, `quant`, `sovereign`), the token names and their
+the six themes (`aurora`, `daylight`, `archival`, `graphite`, `quant`, `sovereign`), the token names and their
 values. What this section owns is the shape those tokens are applied to.
 
 Theme attribute lives on `<html data-theme>`; the storage key is `cortexgate_theme`.

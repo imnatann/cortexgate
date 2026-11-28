@@ -458,9 +458,9 @@ Two published files exist for automated visitors, distinct from the internal con
 | `PROGRESS.md` | Dated build log, verification results, open items |
 | `docs/screenshots/` | 114 full-page captures (19 page routes x 6 themes) and an index README |
 
-Known drift: `CONSOLE_SPEC.md` section 1 still lists two themes and the retired `cg-theme` key.
-`THEME_SPEC.md` owns palettes and wins; do not copy that section. `AGENT_CONTRACT.md` also still
-says "Daylight and Graphite" where all six themes work.
+Theme drift is resolved: `CONSOLE_SPEC.md` section 1 and `AGENT_CONTRACT.md` both defer to
+`THEME_SPEC.md` now, which owns palettes and wins every colour conflict. Do not re-introduce a hex
+table or a theme count in either spec — that is how the drift started.
 
 ## Testing
 

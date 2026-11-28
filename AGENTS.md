@@ -159,10 +159,12 @@ Non-negotiable. Each one is enforced by `THEME_SPEC.md`, `CONSOLE_SPEC.md`, or `
   overridden per `[data-theme="<id>"]` in `app/globals.css`. Never write a raw hex, rgb, or hsl in
   page CSS or modules. Use `--accent-text` for accent-coloured text and `--accent-ink` only for ink
   printed on `--accent-primary`.
-- **Five themes.** `daylight` (default, light), `archival` (light), `graphite`, `quant`,
-  `sovereign` (dark). Storage key `cortexgate_theme`; the legacy `cg-theme` key is retired and must
-  not reappear. `<html>` carries both `data-theme` and `data-scheme`; the inline bootstrap script in
-  `app/layout.tsx` sets them before first paint and defaults to `daylight`.
+- **Six themes, `aurora` default.** `aurora` (light, luminous halftone: near-black
+  `--accent-primary`, colour in `--accent-text`), `daylight` (light), `archival` (light),
+  `graphite`, `quant`, `sovereign` (dark). Storage key `cortexgate_theme`; the legacy `cg-theme` key
+  is retired and must not reappear. `<html>` carries both `data-theme` and `data-scheme`; the inline
+  bootstrap script in `app/layout.tsx` sets them before first paint and falls back to
+  `DEFAULT_THEME` — never a literal id, so the script and the rendered attribute cannot disagree.
 - **Type.** Inter (`--font-sans`) for UI and headings. JetBrains Mono (`--font-mono` /
   `--font-code`) for every number, id, price, hash, and timestamp, with `tabular-nums`. Never set a
   heading in mono.
@@ -172,9 +174,11 @@ Non-negotiable. Each one is enforced by `THEME_SPEC.md`, `CONSOLE_SPEC.md`, or `
   `-bg`, `-border`. Status colour is never a CTA and the accent is never a status. No solid white
   or solid black status chips.
 - **One `h1` per page**, unique `metadata` title per route, landmarks and a skip link.
-- **Three documented WCAG deviations** in `THEME_SPEC.md` are the only allowed palette departures:
-  adjusted `--ink-muted` per theme, graphite `--accent-ink` (dark ink instead of white), and dark
-  status `-bg` values pre-composited over their surface. Do not "fix" them and do not add others.
+- **Four documented WCAG deviations** in `THEME_SPEC.md` are the only allowed palette departures:
+  adjusted `--ink-muted` per theme, graphite `--accent-ink` (dark ink instead of white), dark status
+  `-bg` values pre-composited over their surface, and aurora `--accent-text` at `#B84A1E` instead of
+  the palette's `#E06B38`, which measures 3.32:1 on `--bg-surface`. Do not "fix" them and do not add
+  others.
 - **Money is bigint micro-USD; one data-access layer.** Store USD-per-1M-token rates and balances as
   `bigint` micro-USD columns (`pool_in_micros` and friends), never as a float or an `integer` —
   int4 caps at $2,147. `lib/db/map.ts` converts at the boundary. Display-only date and time strings
@@ -265,11 +269,11 @@ Do not report a change as done on the strength of reading the code.
 
 ## 10. Known drift
 
-`CONSOLE_SPEC.md` section 1 still lists two themes (`daylight`, `graphite`), the `cg-theme` storage
-key, and its own hex token tables. That section is stale. `THEME_SPEC.md` owns palettes and theme
-ids and wins; the live token layer is `app/globals.css`. Do not copy section 1 of
-`CONSOLE_SPEC.md` into anything. `AGENT_CONTRACT.md` also still says "Daylight and Graphite themes
-both work"; all six themes work.
+Resolved for themes on 2026-11-28: `CONSOLE_SPEC.md` section 1 now defers colour to `THEME_SPEC.md`
+instead of carrying its own two-theme hex table, and `AGENT_CONTRACT.md` no longer claims only two
+themes work. `THEME_SPEC.md` owns palettes and theme ids and wins every colour conflict; the live
+token layer is `app/globals.css`. Do not re-introduce a hex table in either spec — that is how the
+drift started.
 
 ## 11. Memory policy
 

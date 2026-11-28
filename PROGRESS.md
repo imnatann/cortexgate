@@ -657,6 +657,44 @@ gate.
 Checks: `npm run typecheck` clean, `npm run build` 25 routes plus `ƒ Proxy (Middleware)`,
 `npm test` 40, `npm run test:db` 10, `npm run test:e2e` 4.
 
+## 2026-11-28 — aurora theme merged from the design branch
+
+`cortexgate-aurora-nextjs.zip` arrived as a parallel design pass: the same tree with a sixth theme
+(`aurora`, "Aurora Paper"), a canvas warp banner in the site footer, a richer rate estimator, and a
+coral-to-sky mesh behind the landing hero. Its `AuthForm` was still the demo one, so it predates the
+console work above; the two changesets are independent, not versions of each other.
+
+Taken from the zip: `lib/themes.ts`, `app/globals.css`, `app/landing.css`, `app/layout.tsx`,
+`components/hero/hero.module.css`, `components/landing/RateEstimator.tsx`,
+`components/site/SiteFooter.tsx`, and the new `components/site/WarpFooterBanner.tsx`. Everything
+else kept this branch's version. `aurora` is the new default.
+
+Three corrections to what the zip shipped:
+
+- `layout.tsx` hardcoded the id `"aurora"` in three places — the bootstrap script, the `<html>`
+  attribute, and `DEFAULT_THEME`. All three now read `DEFAULT_THEME`, so they cannot disagree.
+- aurora's `--accent-text` was `#E06B38`, which measures 3.32:1 on `--bg-surface` — under AA for the
+  body-size text that token paints (nav current page, inline links, eyebrow labels). It is `#B84A1E`
+  (5.20:1 surface / 4.81:1 recessed, same coral hue), now the fourth documented WCAG deviation.
+- The session cookie set `secure` from `NODE_ENV`, so a production build served over plain http on
+  localhost issued a Secure cookie the browser never sent back: every console page bounced to
+  `/auth`.
+  Found while capturing screenshots. `secure` now follows `x-forwarded-proto` and the host, so it is
+  true behind TLS and false on localhost.
+
+Screenshots are recaptured at 114 (19 page routes × 6 themes), all 1440x900, 114 distinct hashes.
+`THEME_SPEC.md` gained the aurora palette block and the fourth deviation; `CONSOLE_SPEC.md` and
+`AGENT_CONTRACT.md` lost their stale five-theme and "Daylight and Graphite" claims.
+
+Two capture bugs cost a pass each and are worth not repeating: an init script that set the theme
+also outlived the session, so the console captures were all auth redirects; and `page.screenshot`
+inside `tab.run` writes the *previous* navigation's frame. The working pattern sets the theme
+attribute per page and screenshots through the tab helper.
+
+Checks: `npm run typecheck` clean, `npm run build` 25 routes plus `ƒ Proxy (Middleware)`,
+`npm test` 40, `npm run test:db` 10, `npm run test:e2e` 4. Live: `/` `/status` `/docs` `/auth`
+`200`, `/dashboard` and `/providers` `307 → /auth`, served HTML carries `data-theme="aurora"`.
+
 ## Open items
 
 - No real upstream credentials were ever used. All six adapters were proven against a mock that
