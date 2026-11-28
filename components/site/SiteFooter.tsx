@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Logo } from "@/components/brand/Logo";
+import { WarpFooterBanner } from "@/components/site/WarpFooterBanner";
 
 type FooterColumn = {
   heading: string;
@@ -85,6 +86,7 @@ export function SiteFooter() {
           </span>
         </div>
       </div>
+      <WarpFooterBanner />
     </footer>
   );
 }

@@ -1,7 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 import { Inter, JetBrains_Mono } from "next/font/google";
-import { THEMES, THEME_STORAGE_KEY } from "@/lib/themes";
+import { DEFAULT_THEME, THEMES, THEME_STORAGE_KEY } from "@/lib/themes";
 import { SITE_NAME, SITE_URL, absoluteUrl } from "@/lib/seo";
 import "./globals.css";
 
@@ -78,7 +78,7 @@ export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#F6F7F9" },
+    { media: "(prefers-color-scheme: light)", color: "#FDFDFB" },
     { media: "(prefers-color-scheme: dark)", color: "#0D0F12" },
   ],
 };
@@ -89,13 +89,13 @@ const themeBootstrap = `(function(){try{var ids=${JSON.stringify(
   THEMES.filter((theme) => theme.scheme === "dark").map((theme) => theme.id),
 )};var id=localStorage.getItem(${JSON.stringify(
   THEME_STORAGE_KEY,
-)});if(ids.indexOf(id)<0){id="daylight";}var el=document.documentElement;el.setAttribute("data-theme",id);el.setAttribute("data-scheme",dark.indexOf(id)<0?"light":"dark");}catch(e){}})();`;
+)});if(ids.indexOf(id)<0){id=${JSON.stringify(DEFAULT_THEME)};}var el=document.documentElement;el.setAttribute("data-theme",id);el.setAttribute("data-scheme",dark.indexOf(id)<0?"light":"dark");}catch(e){}})();`;
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html
       lang="en"
-      data-theme="daylight"
+      data-theme={DEFAULT_THEME}
       data-scheme="light"
       suppressHydrationWarning
     >

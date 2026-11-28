@@ -634,3 +634,14 @@
     transition: none;
   }
 }
+
+/* Only rendered when neither session secret is set: sign-in cannot work, so say so before the form. */
+.secretNotice {
+  width: 100%;
+  max-width: 440px;
+  padding: 10px 12px;
+  border: 1px solid var(--warning);
+  background: var(--surface);
+  color: var(--fg);
+  font-size: 13px;
+}

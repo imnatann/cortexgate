@@ -113,6 +113,10 @@ export function toComboRow(combo: Combo): typeof combos.$inferInsert {
     avgDiscountPct: combo.avgDiscountPct,
     activeRequests: combo.activeRequests,
     avgTtftMs: combo.avgTtftMs,
+    stickyCache: combo.stickyCache,
+    reasoning: combo.reasoning,
+    priceCeilingMicros: combo.priceCeilingMicros,
+    hedgeMs: combo.hedgeMs,
   };
 }
 
@@ -129,6 +133,10 @@ export function toCombo(row: typeof combos.$inferSelect, steps: ComboStep[]): Co
     avgDiscountPct: row.avgDiscountPct,
     activeRequests: row.activeRequests,
     avgTtftMs: row.avgTtftMs,
+    stickyCache: row.stickyCache,
+    reasoning: row.reasoning,
+    priceCeilingMicros: row.priceCeilingMicros,
+    hedgeMs: row.hedgeMs,
   };
 }
 

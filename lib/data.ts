@@ -77,9 +77,15 @@ export interface Combo {
   avgDiscountPct: number;
   activeRequests: number;
   avgTtftMs: number;
+  stickyCache: boolean;
+  reasoning: ReasoningEffort;
+  priceCeilingMicros: number;
+  hedgeMs: number;
 }
 
 export type TraceStatus = "200 OK" | "CACHE HIT" | "FAILOVER" | "BLOCKED";
+
+export type ReasoningEffort = "off" | "low" | "medium" | "high";
 
 export interface Trace {
   id: string;
@@ -787,7 +793,10 @@ export const totalPoolNodes = PROVIDERS.reduce((sum, provider) => sum + provider
  * Combos
  * ------------------------------------------------------------------------ */
 
-export const COMBOS: Combo[] = [
+/** Policy columns are added after the literal so six fixtures do not repeat four identical values. */
+type ComboFixture = Omit<Combo, "stickyCache" | "reasoning" | "priceCeilingMicros" | "hedgeMs">;
+
+const COMBO_FIXTURES: ComboFixture[] = [
   {
     id: "coding-pro",
     slug: "combo/coding-pro",
@@ -1023,6 +1032,14 @@ export const COMBOS: Combo[] = [
     avgTtftMs: 140,
   },
 ];
+
+export const COMBOS: Combo[] = COMBO_FIXTURES.map((combo) => ({
+  ...combo,
+  stickyCache: true,
+  reasoning: "medium",
+  priceCeilingMicros: 1_000_000,
+  hedgeMs: 900,
+}));
 
 export const combos: Combo[] = COMBOS;
 

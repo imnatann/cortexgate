@@ -2,6 +2,7 @@
 
 import { desc, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
+import { requireSession } from "@/lib/auth-guard";
 import { getDb } from "@/lib/db/queries";
 import { ledgerEntries } from "@/lib/db/schema";
 
@@ -27,6 +28,7 @@ function stampNow(): string {
 }
 
 export async function recordDeposit(formData: FormData): Promise<string> {
+  await requireSession();
   const amount = Number(formData.get("amount"));
   const rail = String(formData.get("rail") ?? "").trim();
   if (!Number.isFinite(amount) || amount < 1 || amount > 10_000) {

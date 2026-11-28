@@ -11,6 +11,7 @@ import {
   type ReactNode,
 } from "react";
 import { Logo } from "@/components/brand/Logo";
+import { signOut } from "@/app/auth/actions";
 import { SearchDialog } from "@/components/ui/SearchDialog";
 import { ThemeSwitcher } from "@/components/ui/ThemeSwitcher";
 import {
@@ -391,9 +392,11 @@ export default function ConsoleShell({
                   <Link className="cg-shell__menuItem" role="menuitem" href="/keys">
                     API keys
                   </Link>
-                  <Link className="cg-shell__menuItem" role="menuitem" href="/auth">
-                    Sign out
-                  </Link>
+                  <form action={signOut} role="none">
+                    <button type="submit" role="menuitem" className="cg-shell__menuItem cg-shell__signout">
+                      Sign out
+                    </button>
+                  </form>
                 </div>
               ) : null}
             </div>
@@ -868,6 +871,16 @@ const SHELL_CSS = `
 .cg-shell__menuItem:focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: -2px;
+}
+/* A submit button, not a link: it posts the sign-out action. */
+.cg-shell__signout {
+  width: 100%;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
 }
 
 .cg-shell__main {

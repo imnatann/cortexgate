@@ -456,3 +456,38 @@
     transition: none;
   }
 }
+
+/* Aurora Paper: luminous coral-peach & sky-blue atmospheric mesh + fine halftone grain */
+:global(:root[data-theme="aurora"]) .hero {
+  background:
+    radial-gradient(ellipse 68% 64% at 14% 86%, rgba(244, 128, 88, 0.86) 0%, rgba(247, 156, 122, 0.48) 40%, transparent 72%),
+    radial-gradient(ellipse 58% 66% at 52% 94%, rgba(238, 122, 82, 0.82) 0%, rgba(244, 156, 118, 0.44) 44%, transparent 74%),
+    radial-gradient(ellipse 56% 58% at 76% 62%, rgba(244, 146, 108, 0.62) 0%, rgba(248, 186, 156, 0.32) 45%, transparent 72%),
+    radial-gradient(ellipse 54% 78% at 96% 60%, rgba(124, 184, 244, 0.84) 0%, rgba(162, 206, 248, 0.45) 46%, transparent 76%),
+    radial-gradient(ellipse 50% 45% at 12% 38%, rgba(250, 214, 196, 0.54) 0%, transparent 70%),
+    linear-gradient(180deg, #FDFDFB 0%, #FCF9F6 26%, #FBEAE0 62%, #F4A383 100%);
+}
+:global(:root[data-theme="aurora"]) .hero::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  background-image:
+    radial-gradient(rgba(255, 255, 255, 0.32) 0.8px, transparent 0.8px),
+    radial-gradient(rgba(20, 20, 19, 0.035) 0.8px, transparent 0.8px);
+  background-size: 4px 4px, 6px 6px;
+  background-position: 0 0, 2px 2px;
+  opacity: 0.65;
+}
+:global(:root[data-theme="aurora"]) .scrim {
+  background:
+    linear-gradient(to top, rgba(253, 253, 251, 0.82) 0%, rgba(253, 253, 251, 0.25) 28%, transparent 56%),
+    linear-gradient(100deg, rgba(253, 253, 251, 0.72) 0%, rgba(253, 253, 251, 0.22) 26%, transparent 54%);
+}
+:global(:root[data-theme="aurora"]) .hud {
+  background: rgba(255, 255, 255, 0.76);
+  backdrop-filter: blur(12px);
+  border-radius: 8px;
+  border-color: rgba(255, 255, 255, 0.88);
+}

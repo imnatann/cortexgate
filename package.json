@@ -14,8 +14,9 @@
     "db:down": "$(brew --prefix postgresql@17)/bin/pg_ctl -D .pgdata stop",
     "db:dump": "bash scripts/db-dump.sh",
     "db:restore": "bash scripts/db-restore.sh",
+    "db:reseal": "node --env-file-if-exists=.env --import tsx scripts/db-reseal.ts",
     "test": "node --import tsx --test tests/*.test.mts",
-    "test:db": "node --env-file-if-exists=.env --import tsx --test tests/integration/*.test.mts",
+    "test:db": "node --env-file-if-exists=.env --import tsx --test --test-concurrency=1 tests/integration/*.test.mts",
     "test:e2e": "node --env-file-if-exists=.env --import tsx --test tests/e2e/*.test.mts"
   },
   "dependencies": {

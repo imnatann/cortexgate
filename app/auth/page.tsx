@@ -24,7 +24,15 @@ const checklist = [
 
 export const dynamic = "force-dynamic";
 
-export default async function AuthPage() {
+export default async function AuthPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ next?: string }>;
+}) {
+  const { next } = await searchParams;
+  const signInConfigured = Boolean(
+    process.env.CORTEXGATE_SESSION_SECRET || process.env.CORTEXGATE_SECRET,
+  );
   const { providers } = await getConsoleData();
   const poolNodeLabel = providers
     .reduce((sum, provider) => sum + provider.poolNodes, 0)
@@ -121,7 +129,12 @@ export default async function AuthPage() {
       </section>
 
       <main id="main" className={styles.main}>
-        <AuthForm />
+        {signInConfigured ? null : (
+          <p role="status" className={styles.secretNotice}>
+            Set CORTEXGATE_SESSION_SECRET (or CORTEXGATE_SECRET) in .env to enable sign-in.
+          </p>
+        )}
+        <AuthForm next={next ?? ""} />
       </main>
     </div>
   );

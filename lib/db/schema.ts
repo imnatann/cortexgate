@@ -23,6 +23,7 @@ import type {
   Pop,
   Provider,
   PublisherNode,
+  ReasoningEffort,
   StatusRegion,
   Trace,
 } from "@/lib/data";
@@ -72,6 +73,13 @@ export const combos = pgTable("combos", {
   avgDiscountPct: doublePrecision("avg_discount_pct").notNull(),
   activeRequests: integer("active_requests").notNull(),
   avgTtftMs: integer("avg_ttft_ms").notNull(),
+  // Routing policy the studio edits; it was local React state before these columns existed.
+  stickyCache: boolean("sticky_cache").notNull().default(true),
+  reasoning: text("reasoning").$type<ReasoningEffort>().notNull().default("medium"),
+  priceCeilingMicros: bigint("price_ceiling_micros", { mode: "number" })
+    .notNull()
+    .default(1_000_000),
+  hedgeMs: integer("hedge_ms").notNull().default(900),
 }, (t) => [uniqueIndex("combos_slug_idx").on(t.slug)]);
 
 export const comboSteps = pgTable(
@@ -232,4 +240,17 @@ export const gatewayProviderModels = pgTable(
     cachedTokens: integer("cached_tokens").notNull(),
   },
   (t) => [primaryKey({ columns: [t.providerId, t.modelId] })],
+);
+
+// Console operators. Password hashes are scrypt; the console is the only reader.
+export const consoleUsers = pgTable(
+  "console_users",
+  {
+    id: text("id").primaryKey(),
+    email: text("email").notNull(),
+    passwordHash: text("password_hash").notNull(),
+    createdAt: text("created_at").notNull(),
+    lastLoginAt: text("last_login_at"),
+  },
+  (t) => [uniqueIndex("console_users_email_idx").on(t.email)],
 );

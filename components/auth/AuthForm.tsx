@@ -1,22 +1,17 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { useActionState, useCallback, useState } from "react";
 import Link from "next/link";
 import Tabs from "@/components/ui/Tabs";
 import Modal from "@/components/ui/Modal";
-import InlineNotice from "@/components/ui/InlineNotice";
 import { LockIcon, WalletIcon } from "@/components/ui/icons";
+import { signIn, signUp } from "@/app/auth/actions";
 import { classNames, usd } from "@/lib/format";
 import { starterGrantUsd } from "@/lib/data";
 import styles from "@/app/auth/auth.module.css";
 
 type Mode = "create" | "signin";
 type Role = "developer" | "publisher";
-
-interface FieldErrors {
-  email?: string;
-  password?: string;
-}
 
 const TABS = [
   { id: "create", label: "Create account" },
@@ -37,46 +32,6 @@ const COPY: Record<Mode, { title: string; sub: string; submit: string; pending: 
     pending: "Opening demo workspace",
   },
 };
-
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
-
-function validate(email: string, password: string): FieldErrors {
-  const next: FieldErrors = {};
-  const address = email.trim();
-
-  if (!address) {
-    next.email = "Enter the email address for your workspace.";
-  } else if (!EMAIL_PATTERN.test(address)) {
-    next.email = "Use a full address, like you@company.com.";
-  }
-
-  if (!password) {
-    next.password = "Enter a password of at least 8 characters.";
-  } else if (password.length < 8) {
-    next.password = "Use at least 8 characters.";
-  }
-
-  return next;
-}
-
-/* FNV-1a over the address so the demo key is stable for the same input. */
-function demoSuffix(email: string): string {
-  const value = email.trim().toLowerCase();
-  let seed = 2166136261;
-  for (let index = 0; index < value.length; index += 1) {
-    seed ^= value.charCodeAt(index);
-    seed = Math.imul(seed, 16777619) >>> 0;
-  }
-
-  const alphabet = "0123456789abcdef";
-  let out = "";
-  let current = seed >>> 0;
-  for (let index = 0; index < 8; index += 1) {
-    out += alphabet.charAt(current % 16);
-    current = Math.floor(current / 16) + 11;
-  }
-  return out;
-}
 
 function GitHubGlyph() {
   return (
@@ -145,78 +100,20 @@ function AlertGlyph() {
   );
 }
 
-export default function AuthForm() {
+export default function AuthForm({ next }: { next: string }) {
   const [mode, setMode] = useState<Mode>("create");
   const [role, setRole] = useState<Role>("developer");
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
-  const [errors, setErrors] = useState<FieldErrors>({});
-  const [pending, setPending] = useState(false);
-  const [notice, setNotice] = useState<{ mode: Mode; key: string } | null>(null);
   const [oauthProvider, setOauthProvider] = useState<string | null>(null);
-  const timerRef = useRef<number | null>(null);
-
-  useEffect(
-    () => () => {
-      if (timerRef.current !== null) {
-        window.clearTimeout(timerRef.current);
-      }
-    },
-    [],
-  );
+  const [signInErrors, signInAction, signInPending] = useActionState(signIn, null);
+  const [signUpErrors, signUpAction, signUpPending] = useActionState(signUp, null);
 
   const closeOauth = useCallback(() => setOauthProvider(null), []);
 
   function changeMode(next: string) {
     if (next !== "create" && next !== "signin") return;
     if (next === mode) return;
-
-    if (timerRef.current !== null) {
-      window.clearTimeout(timerRef.current);
-      timerRef.current = null;
-    }
     setMode(next);
-    setErrors({});
-    setNotice(null);
-    setPending(false);
-  }
-
-  function clearFieldError(field: keyof FieldErrors) {
-    setErrors((current) => {
-      if (!current[field]) return current;
-      return field === "email"
-        ? { ...current, email: undefined }
-        : { ...current, password: undefined };
-    });
-  }
-
-  function handleSubmit(event: FormEvent<HTMLFormElement>, activeMode: Mode) {
-    event.preventDefault();
-
-    const found = validate(email, password);
-    setErrors(found);
-    setNotice(null);
-
-    if (found.email || found.password) {
-      const first = found.email ? "email" : "password";
-      /* Focus after the error text is committed so the description is attached. */
-      window.setTimeout(() => {
-        const field = document.getElementById(`${activeMode}-${first}`);
-        if (field instanceof HTMLInputElement) field.focus();
-      }, 0);
-      return;
-    }
-
-    if (timerRef.current !== null) {
-      window.clearTimeout(timerRef.current);
-    }
-    setPending(true);
-    timerRef.current = window.setTimeout(() => {
-      timerRef.current = null;
-      setPending(false);
-      setNotice({ mode: activeMode, key: `sk-cg-${demoSuffix(email)}` });
-    }, 550);
   }
 
   return (
@@ -235,6 +132,10 @@ export default function AuthForm() {
           const passwordId = `${tabMode}-password`;
           const passwordErrorId = `${tabMode}-password-error`;
           const passwordHintId = `${tabMode}-password-hint`;
+          const action = tabMode === "create" ? signUpAction : signInAction;
+          const actionErrors = (tabMode === "create" ? signUpErrors : signInErrors) ?? {};
+          const actionPending = tabMode === "create" ? signUpPending : signInPending;
+          const pending = actionPending && active;
 
           return (
             <div
@@ -292,41 +193,35 @@ export default function AuthForm() {
 
               <form
                 className={styles.formStack}
-                onSubmit={(event) => handleSubmit(event, tabMode)}
+                action={action}
                 method="post"
-                action="#"
                 aria-labelledby={`${tabMode}-title`}
                 noValidate
-                aria-busy={pending && active}
+                aria-busy={pending}
               >
+                <input type="hidden" name="next" value={next} />
                 <div className={classNames("field", styles.fieldBlock)}>
                   <label htmlFor={emailId}>Work email</label>
                   <input
                     id={emailId}
-                    name={emailId}
-                    className={classNames("input", errors.email ? styles.inputError : undefined)}
+                    name="email"
+                    className={classNames("input", actionErrors.email ? styles.inputError : undefined)}
                     type="email"
-                    value={email}
-                    onChange={(event) => {
-                      setEmail(event.target.value);
-                      clearFieldError("email");
-                      setNotice(null);
-                    }}
                     placeholder="you@company.com"
                     autoComplete="email"
                     inputMode="email"
                     autoCapitalize="none"
                     spellCheck={false}
-                    disabled={pending && active}
-                    aria-invalid={Boolean(errors.email)}
-                    aria-describedby={errors.email ? emailErrorId : undefined}
+                    disabled={pending}
+                    aria-invalid={Boolean(actionErrors.email)}
+                    aria-describedby={actionErrors.email ? emailErrorId : undefined}
                   />
-                  {errors.email ? (
+                  {actionErrors.email ? (
                     <p className={styles.error} id={emailErrorId} role="alert">
                       <span className={styles.errorIcon}>
                         <AlertGlyph />
                       </span>
-                      {errors.email}
+                      {actionErrors.email}
                     </p>
                   ) : null}
                 </div>
@@ -336,24 +231,18 @@ export default function AuthForm() {
                   <div className={styles.passwordWrap}>
                     <input
                       id={passwordId}
-                      name={passwordId}
+                      name="password"
                       className={classNames(
                         "input",
-                        errors.password ? styles.inputError : undefined,
+                        actionErrors.password ? styles.inputError : undefined,
                       )}
                       type={showPassword ? "text" : "password"}
-                      value={password}
-                      onChange={(event) => {
-                        setPassword(event.target.value);
-                        clearFieldError("password");
-                        setNotice(null);
-                      }}
                       placeholder="At least 8 characters"
                       autoComplete={tabMode === "create" ? "new-password" : "current-password"}
-                      disabled={pending && active}
-                      aria-invalid={Boolean(errors.password)}
+                      disabled={pending}
+                      aria-invalid={Boolean(actionErrors.password)}
                       aria-describedby={
-                        errors.password ? `${passwordHintId} ${passwordErrorId}` : passwordHintId
+                        actionErrors.password ? `${passwordHintId} ${passwordErrorId}` : passwordHintId
                       }
                     />
                     <button
@@ -362,7 +251,7 @@ export default function AuthForm() {
                       aria-label={showPassword ? "Hide password" : "Show password"}
                       aria-pressed={showPassword}
                       onClick={() => setShowPassword((current) => !current)}
-                      disabled={pending && active}
+                      disabled={pending}
                     >
                       <EyeGlyph open={showPassword} />
                     </button>
@@ -370,12 +259,12 @@ export default function AuthForm() {
                   <p className="field-hint" id={passwordHintId}>
                     8 characters minimum.
                   </p>
-                  {errors.password ? (
+                  {actionErrors.password ? (
                     <p className={styles.error} id={passwordErrorId} role="alert">
                       <span className={styles.errorIcon}>
                         <AlertGlyph />
                       </span>
-                      {errors.password}
+                      {actionErrors.password}
                     </p>
                   ) : null}
                 </div>
@@ -392,7 +281,7 @@ export default function AuthForm() {
                           checked={role === "developer"}
                           onChange={() => setRole("developer")}
                           className="cg-visually-hidden"
-                          disabled={pending && active}
+                          disabled={pending}
                         />
                         <span className={styles.optionTitle}>Developer</span>
                         <span className={styles.optionMeta}>Consume the API</span>
@@ -405,7 +294,7 @@ export default function AuthForm() {
                           checked={role === "publisher"}
                           onChange={() => setRole("publisher")}
                           className="cg-visually-hidden"
-                          disabled={pending && active}
+                          disabled={pending}
                         />
                         <span className={styles.optionTitle}>Publisher</span>
                         <span className={styles.optionMeta}>Earn USDC</span>
@@ -417,28 +306,10 @@ export default function AuthForm() {
                 <button
                   type="submit"
                   className={classNames("btn", "btn-solid", styles.submit)}
-                  disabled={pending && active}
+                  disabled={pending}
                 >
-                  {pending && active ? copy.pending : copy.submit}
+                  {pending ? copy.pending : copy.submit}
                 </button>
-
-                {notice && notice.mode === tabMode ? (
-                  <InlineNotice
-                    tone="success"
-                    title={tabMode === "create" ? "Demo account created" : "Demo session ready"}
-                    className={styles.notice}
-                  >
-                    <span className={styles.noticeBody}>
-                      <span>
-                        Demo key prefix <span className={styles.noticeKey}>{notice.key}</span>
-                      </span>
-                      <span>Demo sign-in. Nothing is sent.</span>
-                      <Link href="/dashboard" className={styles.noticeLink}>
-                        Open the console <span aria-hidden="true">→</span>
-                      </Link>
-                    </span>
-                  </InlineNotice>
-                ) : null}
               </form>
 
               <div className={styles.cardFoot}>
@@ -446,7 +317,7 @@ export default function AuthForm() {
                   <LockIcon size={13} />
                   Zero data retention by default. SOC 2 Type II certification: target.
                 </span>
-                <span>Demo sign-up. Nothing is sent.</span>
+                <span>Accounts are stored in this workspace&apos;s own database.</span>
               </div>
             </div>
           );
@@ -458,25 +329,17 @@ export default function AuthForm() {
         onClose={closeOauth}
         title={oauthProvider ? `Continue with ${oauthProvider}` : "Continue"}
         footer={
-          <>
-            <button type="button" className="btn btn-ghost" onClick={closeOauth}>
-              Stay on this page
-            </button>
-            <Link href="/dashboard" className="btn btn-solid" onClick={closeOauth}>
-              Open the console
-            </Link>
-          </>
+          <button type="button" className="btn btn-solid" onClick={closeOauth}>
+            Use email instead
+          </button>
         }
       >
         <div className="stack">
           <p>
-            Demo sign-in. No OAuth handshake, wallet signature or network request happens here, so use a
-            throwaway password.
+            {oauthProvider ?? "Social"} sign-in is not wired in this build. No OAuth handshake or
+            wallet signature happens here.
           </p>
-          <p>
-            The demo workspace is already seeded with credits, keys and traces, so you can continue
-            straight into the console.
-          </p>
+          <p>Sign in with the email form, or create an account with any address you control.</p>
         </div>
       </Modal>
     </>

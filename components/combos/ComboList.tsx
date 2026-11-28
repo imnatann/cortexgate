@@ -4,6 +4,7 @@ import CopyButton from "@/components/ui/CopyButton";
 import type { Model } from "@/lib/data";
 import { classNames, compactTokens, pct } from "@/lib/format";
 import type { ChainStep } from "@/components/combos/ChainEditor";
+import type { PolicyState } from "@/lib/combos/policy";
 import styles from "@/app/combos/combos.module.css";
 
 export interface LibraryCombo {
@@ -15,6 +16,7 @@ export interface LibraryCombo {
   volumePerWeek: number;
   avgDiscountPct: number;
   steps: ChainStep[];
+  policy: PolicyState;
 }
 
 interface ComboListProps {

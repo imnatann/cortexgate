@@ -2,6 +2,7 @@
 
 import { eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
+import { requireSession } from "@/lib/auth-guard";
 import { displayPrefix, hashKey, newKeySecret } from "@/lib/db/keys";
 import { getDb } from "@/lib/db/queries";
 import { apiKeys } from "@/lib/db/schema";
@@ -13,6 +14,7 @@ function db() {
 }
 
 export async function createKey(_previous: string | null, formData: FormData): Promise<string> {
+  await requireSession();
   const name = String(formData.get("name") ?? "").trim();
   const routes = formData
     .getAll("allowedRoutes")
@@ -40,6 +42,7 @@ export async function createKey(_previous: string | null, formData: FormData): P
 }
 
 export async function revokeKey(formData: FormData): Promise<void> {
+  await requireSession();
   const id = String(formData.get("id") ?? "");
   if (id) await db().delete(apiKeys).where(eq(apiKeys.id, id));
   revalidatePath("/keys");

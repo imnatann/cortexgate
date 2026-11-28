@@ -6,47 +6,9 @@ import Toggle from "@/components/ui/Toggle";
 import CopyButton from "@/components/ui/CopyButton";
 import CodeBlock from "@/components/ui/CodeBlock";
 import { classNames } from "@/lib/format";
+import { hedgeError, priceError, type PolicyState } from "@/lib/combos/policy";
+import type { ReasoningEffort } from "@/lib/data";
 import styles from "@/app/combos/combos.module.css";
-
-export type ReasoningEffort = "off" | "low" | "medium" | "high";
-
-export interface PolicyState {
-  stickyCache: boolean;
-  reasoning: ReasoningEffort;
-  priceCeiling: string;
-  hedgeMs: string;
-}
-
-export const DEFAULT_POLICY: PolicyState = {
-  stickyCache: true,
-  reasoning: "medium",
-  priceCeiling: "1.00",
-  hedgeMs: "900",
-};
-
-export function priceError(value: string): string | null {
-  const clean = value.trim();
-  if (!clean) return "Enter a ceiling between $0.01 and $5.00 per 1M input tokens.";
-  if (!/^\d+(\.\d{1,2})?$/.test(clean)) {
-    return "Use digits with up to two decimals, for example 1.00.";
-  }
-  const amount = Number(clean);
-  if (!Number.isFinite(amount) || amount < 0.01 || amount > 5) {
-    return "Enter a ceiling between $0.01 and $5.00 per 1M input tokens.";
-  }
-  return null;
-}
-
-export function hedgeError(value: string): string | null {
-  const clean = value.trim();
-  if (!clean) return "Enter a threshold between 100 and 5000 ms.";
-  if (!/^\d+$/.test(clean)) return "Use whole milliseconds, for example 900.";
-  const amount = Number(clean);
-  if (!Number.isFinite(amount) || amount < 100 || amount > 5000) {
-    return "Enter a threshold between 100 and 5000 ms.";
-  }
-  return null;
-}
 
 const REASONING_OPTIONS: { value: ReasoningEffort; label: string }[] = [
   { value: "off", label: "Off" },

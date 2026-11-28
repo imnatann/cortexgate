@@ -1677,3 +1677,140 @@
     transform: none;
   }
 }
+
+/* ==========================================================================
+   Aurora Paper editorial landing enhancements
+   ========================================================================== */
+
+.lp-rate-presets {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.lp-rate-preset {
+  padding: 3px 8px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-tag);
+  background: var(--bg-recessed);
+  color: var(--ink-muted);
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 11px;
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+.lp-rate-preset:hover {
+  border-color: var(--ink-primary);
+  color: var(--ink-primary);
+}
+.lp-rate-preset[data-active="true"] {
+  background: var(--ink-primary);
+  border-color: var(--ink-primary);
+  color: var(--ink-inverse);
+}
+.lp-savings-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+}
+.lp-savings-mult {
+  padding: 4px 9px;
+  border-radius: var(--radius-tag);
+  background: var(--ink-primary);
+  color: var(--ink-inverse);
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.lp-savings-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  width: 100%;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--border-strong);
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 11px;
+}
+.lp-savings-grid dt {
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--ink-muted);
+}
+.lp-savings-grid dd {
+  margin: 2px 0 0;
+  font-weight: 600;
+  color: var(--ink-primary);
+}
+
+:root[data-theme="aurora"] .lp-card,
+:root[data-theme="aurora"] .lp-combo {
+  border-style: dashed;
+  border-color: #DFDCD5;
+  border-radius: 12px;
+  box-shadow: 0 2px 10px rgba(20, 20, 19, 0.025);
+}
+:root[data-theme="aurora"] .lp-combo:hover {
+  border-color: #141413;
+  box-shadow: 0 8px 22px rgba(20, 20, 19, 0.06);
+}
+:root[data-theme="aurora"] .lp-hero-metrics {
+  background: rgba(255, 255, 255, 0.72);
+  backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.88);
+  border-radius: 10px;
+  padding: 14px 18px;
+}
+:root[data-theme="aurora"] .lp-bar-fill[data-variant="pool"] {
+  background: linear-gradient(90deg, #1B6BFF 0%, #38BDF8 100%);
+}
+:root[data-theme="aurora"] .lp-savings {
+  position: relative;
+  overflow: hidden;
+  flex-direction: column;
+  align-items: stretch;
+  border-radius: 10px;
+  border: 1px solid #E6E4DF;
+  background:
+    radial-gradient(ellipse 68% 95% at 10% 15%, rgba(160, 204, 248, 0.55) 0%, transparent 64%),
+    radial-gradient(ellipse 72% 95% at 92% 88%, rgba(248, 174, 134, 0.58) 0%, transparent 66%),
+    linear-gradient(125deg, #F4F8FD 0%, #FBF8F4 52%, #FDF2EA 100%);
+}
+:root[data-theme="aurora"] .lp-savings::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image: radial-gradient(rgba(20, 20, 19, 0.055) 1px, transparent 1px);
+  background-size: 5px 5px;
+  pointer-events: none;
+}
+:root[data-theme="aurora"] .lp-savings > * {
+  position: relative;
+  z-index: 1;
+}
+:root[data-theme="aurora"] .lp-cta {
+  position: relative;
+  overflow: hidden;
+  border-radius: 14px;
+  border: 1px solid #E6E4DF;
+  background:
+    radial-gradient(ellipse 65% 85% at 12% 18%, rgba(166, 200, 240, 0.72) 0%, transparent 68%),
+    radial-gradient(ellipse 65% 85% at 88% 78%, rgba(244, 176, 134, 0.76) 0%, transparent 68%),
+    linear-gradient(125deg, #D5E4F7 0%, #F4E8DC 52%, #F6C5A4 100%);
+}
+:root[data-theme="aurora"] .lp-cta::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image: radial-gradient(rgba(255, 255, 255, 0.45) 1.2px, transparent 1.2px);
+  background-size: 5px 5px;
+  pointer-events: none;
+}
+:root[data-theme="aurora"] .lp-cta > * {
+  position: relative;
+  z-index: 1;
+}

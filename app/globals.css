@@ -1949,3 +1949,120 @@ a.cg-mobile-status:hover {
     transform: none;
   }
 }
+
+/* ==========================================================================
+   Aurora Paper (TeamoRouter-inspired Warm-Paper Luminous Halftone Theme)
+   ========================================================================== */
+
+:root[data-theme="aurora"] {
+  color-scheme: light;
+
+  /* Surfaces */
+  --bg-canvas: #FDFDFB;
+  --bg-surface: #FFFFFF;
+  --bg-elevated: #FFFFFF;
+  --bg-recessed: #F7F6F3;
+  --bg-hover: #F3F1EC;
+  --bg-active: #ECE9E2;
+
+  /* Lines */
+  --border-subtle: #EEECE7;
+  --border-default: #E6E4DF;
+  --border-strong: #CFCBC2;
+
+  /* Text */
+  --ink-primary: #141413;
+  --ink-secondary: #4B4945;
+  --ink-muted: #66645F;
+  --ink-inverse: #FFFFFF;
+
+  /* Accent */
+  --accent-primary: #141413;
+  --accent-primary-hover: #2B2A28;
+  --accent-ink: #FFFFFF;
+  --accent-tint: rgba(27, 107, 255, 0.08);
+  --accent-border: rgba(27, 107, 255, 0.3);
+  /* The zip's #E06B38 measures 3.32:1 on --bg-surface, under AA for body-size text.
+     #B84A1E keeps the coral hue at 5.20:1 surface / 4.81:1 recessed. */
+  --accent-text: #B84A1E;
+  --accent-text-hover: #9C3F19;
+
+  /* Status */
+  --status-ok-ink: #047857;
+  --status-ok-bg: #ECFDF5;
+  --status-ok-border: #A7F3D0;
+  --status-info-ink: #1B6BFF;
+  --status-info-bg: #EFF6FF;
+  --status-info-border: #BFDBFE;
+  --status-warn-ink: #B45309;
+  --status-warn-bg: #FFFBEB;
+  --status-warn-border: #FDE68A;
+  --status-err-ink: #BE123C;
+  --status-err-bg: #FFF1F2;
+  --status-err-border: #FECDD3;
+
+  /* Data viz */
+  --chart-line-primary: #1B6BFF;
+  --chart-area-top: rgba(27, 107, 255, 0.16);
+  --chart-area-bottom: rgba(27, 107, 255, 0.01);
+  --chart-line-secondary: #E06B38;
+  --chart-grid: #EEECE7;
+
+  /* Syntax */
+  --syntax-keyword: #1B6BFF;
+  --syntax-string: #047857;
+  --syntax-func: #C25322;
+  --syntax-number: #B45309;
+  --syntax-comment: #78756E;
+
+  /* Chrome */
+  --overlay-scrim: rgba(20, 20, 19, 0.42);
+  --overlay-blur: 6px;
+  --header-bg: rgba(253, 253, 251, 0.90);
+  --shadow-pop: 0 18px 42px -14px rgba(20, 20, 19, 0.16);
+  --scrollbar-thumb: rgba(20, 20, 19, 0.18);
+  --scrollbar-thumb-hover: rgba(20, 20, 19, 0.34);
+  --selection-bg: #FED7AA;
+  --selection-fg: #141413;
+  --focus: #1B6BFF;
+
+  /* Soft editorial radii */
+  --radius-card: 12px;
+  --radius-inner: 8px;
+  --radius-control: 6px;
+  --radius-tag: 5px;
+  --radius-pill: 999px;
+}
+
+:root[data-theme="aurora"] input[type="range"].range {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 6px;
+  border-radius: 999px;
+  background: #EAE7E1;
+  outline: none;
+  cursor: pointer;
+}
+:root[data-theme="aurora"] input[type="range"].range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  background: #FFFFFF;
+  border: 2px solid #141413;
+  box-shadow: 0 2px 8px rgba(20, 20, 19, 0.18);
+  transition: transform 140ms ease, box-shadow 140ms ease;
+}
+:root[data-theme="aurora"] input[type="range"].range::-webkit-slider-thumb:hover {
+  transform: scale(1.14);
+  box-shadow: 0 3px 12px rgba(27, 107, 255, 0.35);
+}
+:root[data-theme="aurora"] input[type="range"].range::-moz-range-thumb {
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  background: #FFFFFF;
+  border: 2px solid #141413;
+  box-shadow: 0 2px 8px rgba(20, 20, 19, 0.18);
+}

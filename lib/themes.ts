@@ -1,4 +1,4 @@
-export type ThemeId = "daylight" | "archival" | "graphite" | "quant" | "sovereign";
+export type ThemeId = "aurora" | "daylight" | "archival" | "graphite" | "quant" | "sovereign";
 
 export type ThemeScheme = "light" | "dark";
 
@@ -12,6 +12,13 @@ export interface ThemeDefinition {
 }
 
 export const THEMES: ThemeDefinition[] = [
+  {
+    id: "aurora",
+    name: "Aurora Paper",
+    subtitle: "Luminous halftone",
+    scheme: "light",
+    swatch: { canvas: "#FDFDFB", surface: "#FFFFFF", accent: "#E06B38" },
+  },
   {
     id: "daylight",
     name: "Daylight",
@@ -59,7 +66,7 @@ export const DARK_THEMES: ThemeDefinition[] = THEMES.filter(
 
 export const THEME_STORAGE_KEY = "cortexgate_theme";
 
-export const DEFAULT_THEME: ThemeId = "daylight";
+export const DEFAULT_THEME: ThemeId = "aurora";
 
 export function isThemeId(value: unknown): value is ThemeId {
   return (

@@ -26,9 +26,11 @@ import {
   toStatusRegionRow,
   toTraceRow,
 } from "./map";
+import { hashPassword } from "../auth";
 import {
   apiKeys,
   comboSteps,
+  consoleUsers,
   combos,
   gatewayAccounts,
   gatewayProviderModels,
@@ -149,6 +151,7 @@ async function main() {
     await tx.delete(statusRegions);
     await tx.delete(policyRows);
     await tx.delete(apiKeys);
+    await tx.delete(consoleUsers);
     await tx.delete(models);
     await tx.delete(providers);
 
@@ -171,6 +174,14 @@ async function main() {
         keyHash: createHash("sha256").update(demoSecret(key.id)).digest("hex"),
       })),
     );
+    // The console is login-gated; this is the documented demo account.
+    await tx.insert(consoleUsers).values({
+      id: "usr_demo",
+      email: "demo@cortexgate.ai",
+      passwordHash: hashPassword("cortexgate-demo"),
+      createdAt: "2026-11-20",
+      lastLoginAt: null,
+    });
     await tx.insert(gatewayProviders).values(GATEWAY_PROVIDER_ROWS);
     await tx.insert(gatewayAccounts).values(GATEWAY_ACCOUNT_ROWS);
     await tx.insert(gatewayProviderModels).values(GATEWAY_MODEL_ROWS);
@@ -182,7 +193,7 @@ async function main() {
       `${NODES.length} nodes, ${POPS.length} pops, ${STATUS_REGIONS.length} regions, ` +
       `${POLICY_ROWS.length} policies, ${KEY_ROWS.length} keys, ` +
       `${GATEWAY_PROVIDER_ROWS.length} gateway providers, ${GATEWAY_ACCOUNT_ROWS.length} accounts, ` +
-      `${GATEWAY_MODEL_ROWS.length} gateway models`,
+      `${GATEWAY_MODEL_ROWS.length} gateway models, 1 console user`,
   );
 }
 

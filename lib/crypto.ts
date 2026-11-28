@@ -9,8 +9,10 @@ export function encryptionEnabled(): boolean {
 }
 
 // Threat: a database dump or a backup file leaking every upstream API key at rest.
-export function seal(plaintext: string): string {
-  const passphrase = process.env.CORTEXGATE_SECRET;
+export function seal(
+  plaintext: string,
+  passphrase: string | undefined = process.env.CORTEXGATE_SECRET,
+): string {
   if (!passphrase) return plaintext;
   const iv = randomBytes(IV_BYTES);
   const cipher = createCipheriv(
@@ -22,9 +24,11 @@ export function seal(plaintext: string): string {
   return PREFIX + Buffer.concat([iv, cipher.getAuthTag(), body]).toString("base64");
 }
 
-export function open(stored: string): string {
+export function open(
+  stored: string,
+  passphrase: string | undefined = process.env.CORTEXGATE_SECRET,
+): string {
   if (!stored.startsWith(PREFIX)) return stored;
-  const passphrase = process.env.CORTEXGATE_SECRET;
   if (!passphrase) {
     throw new Error(
       "A stored provider credential is encrypted, but CORTEXGATE_SECRET is not set.",

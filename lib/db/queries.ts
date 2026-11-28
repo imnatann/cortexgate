@@ -63,7 +63,7 @@ export interface ConsoleData {
   apiKeys: ApiKeyRow[];
 }
 
-type Db = NodePgDatabase<typeof schema>;
+type Db = NodePgDatabase<typeof schema> & { $client: Pool };
 
 // undefined = not yet resolved, null = no DATABASE_URL. Nothing connects until a query runs.
 let client: Db | null | undefined;

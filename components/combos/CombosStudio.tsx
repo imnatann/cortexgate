@@ -21,12 +21,14 @@ import ChainEditor, {
   type EditorNotice,
 } from "@/components/combos/ChainEditor";
 import { saveCombo } from "@/app/combos/actions";
-import PolicyGrid, {
+import PolicyGrid from "@/components/combos/PolicyGrid";
+import {
   DEFAULT_POLICY,
   hedgeError,
+  policyFromCombo,
   priceError,
   type PolicyState,
-} from "@/components/combos/PolicyGrid";
+} from "@/lib/combos/policy";
 import type { Combo, Model } from "@/lib/data";
 import { ms } from "@/lib/format";
 import styles from "@/app/combos/combos.module.css";
@@ -46,6 +48,7 @@ function toLibrary(combo: Combo): LibraryCombo {
       cache: step.cache,
       trigger: step.trigger,
     })),
+    policy: policyFromCombo(combo),
   };
 }
 
@@ -77,8 +80,9 @@ export default function CombosStudio({
   const [library, setLibrary] = useState<LibraryCombo[]>(initialLibrary);
   const [selectedId, setSelectedId] = useState(initialLibrary[0]?.id ?? "");
   const [chain, setChain] = useState<ChainStep[]>(initialLibrary[0]?.steps ?? []);
-  const [policy, setPolicy] = useState<PolicyState>(DEFAULT_POLICY);
-  const [savedPolicies, setSavedPolicies] = useState<Record<string, PolicyState>>({});
+  const [policy, setPolicy] = useState<PolicyState>(
+    initialLibrary[0]?.policy ?? DEFAULT_POLICY,
+  );
   const [notice, setNotice] = useState<EditorNotice | null>(null);
   const [testResult, setTestResult] = useState<EditorNotice | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
@@ -107,12 +111,12 @@ export default function CombosStudio({
           ? {
               ...combo,
               steps: submitted.steps,
+              policy: submitted.policy,
               avgDiscountPct: blendRates(submitted.steps, modelById).discount,
             }
           : combo,
       ),
     );
-    setSavedPolicies((current) => ({ ...current, [submitted.id]: submitted.policy }));
     setNotice({
       tone: "success",
       title: "Changes saved",
@@ -140,7 +144,7 @@ export default function CombosStudio({
       </ConsoleShell>
     );
   }
-  const savedPolicy = savedPolicies[selected.id] ?? DEFAULT_POLICY;
+  const savedPolicy = selected.policy;
   const priceIssue = priceError(policy.priceCeiling);
   const hedgeIssue = hedgeError(policy.hedgeMs);
   const invalid = priceIssue !== null || hedgeIssue !== null;
@@ -174,7 +178,7 @@ export default function CombosStudio({
     if (!target) return;
     setSelectedId(target.id);
     setChain(target.steps.map((step) => ({ ...step })));
-    setPolicy({ ...(savedPolicies[target.id] ?? DEFAULT_POLICY) });
+    setPolicy({ ...target.policy });
     clearFeedback();
   }
 
@@ -309,7 +313,7 @@ export default function CombosStudio({
       ...step,
       uid: `${id}-${index}`,
     }));
-    const templatePolicy = { ...(savedPolicies[template.id] ?? DEFAULT_POLICY) };
+    const templatePolicy = { ...template.policy };
     const entry: LibraryCombo = {
       id,
       slug,
@@ -319,10 +323,10 @@ export default function CombosStudio({
       volumePerWeek: 0,
       avgDiscountPct: blendRates(steps, modelById).discount,
       steps,
+      policy: templatePolicy,
     };
 
     setLibrary((current) => [...current, entry]);
-    setSavedPolicies((current) => ({ ...current, [id]: templatePolicy }));
     setSelectedId(id);
     setChain(steps.map((step) => ({ ...step })));
     setPolicy({ ...templatePolicy });
@@ -382,6 +386,10 @@ export default function CombosStudio({
                 />
               </Fragment>
             ))}
+            <input type="hidden" name="policyStickyCache" value={policy.stickyCache ? "on" : ""} />
+            <input type="hidden" name="policyReasoning" value={policy.reasoning} />
+            <input type="hidden" name="policyPriceCeiling" value={policy.priceCeiling} />
+            <input type="hidden" name="policyHedgeMs" value={policy.hedgeMs} />
             <ChainEditor
               models={models}
               modelById={modelById}

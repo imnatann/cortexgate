@@ -3,6 +3,8 @@
 import { and, eq, ne } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import type { CachePolicy, ComboStep } from "@/lib/data";
+import { policyFromForm } from "@/lib/combos/policy";
+import { requireSession } from "@/lib/auth-guard";
 import { getDb } from "@/lib/db/queries";
 import { comboSteps, combos, models } from "@/lib/db/schema";
 
@@ -24,6 +26,7 @@ function stepShare(position: number, total: number): number {
 }
 
 export async function saveCombo(_previous: string | null, formData: FormData): Promise<string> {
+  await requireSession();
   const comboId = String(formData.get("comboId") ?? "").trim();
   const slug = String(formData.get("slug") ?? "").trim();
   const name = String(formData.get("name") ?? "").trim() || "Untitled combo";
@@ -43,6 +46,9 @@ export async function saveCombo(_previous: string | null, formData: FormData): P
   if (status !== "active" && status !== "paused") return "Status must be active or paused.";
   if (rates.length !== modelIds.length || rates.some((rate) => !Number.isFinite(rate) || rate < 0))
     return "Every step needs a rate of zero or more.";
+
+  const policy = policyFromForm(formData);
+  if ("error" in policy) return policy.error;
 
   const id = comboId || `cbo_${crypto.randomUUID().replace(/-/g, "").slice(0, 12)}`;
   const stepRows = modelIds.map((modelId, position) => ({
@@ -77,7 +83,7 @@ export async function saveCombo(_previous: string | null, formData: FormData): P
       const updated = comboId
         ? await tx
             .update(combos)
-            .set({ slug, name, status, description })
+            .set({ slug, name, status, description, ...policy })
             .where(eq(combos.id, comboId))
             .returning({ id: combos.id })
         : [];
@@ -94,6 +100,7 @@ export async function saveCombo(_previous: string | null, formData: FormData): P
           avgDiscountPct: 0,
           activeRequests: 0,
           avgTtftMs: 0,
+          ...policy,
         });
       }
       await tx.delete(comboSteps).where(eq(comboSteps.comboId, id));
@@ -113,6 +120,7 @@ export async function saveCombo(_previous: string | null, formData: FormData): P
 }
 
 export async function deleteCombo(formData: FormData): Promise<void> {
+  await requireSession();
   const id = String(formData.get("id") ?? "");
   if (id) await db().delete(combos).where(eq(combos.id, id));
   revalidatePath("/combos");

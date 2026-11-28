@@ -3,6 +3,7 @@
 import { createHash } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
+import { requireSession } from "@/lib/auth-guard";
 import { open, seal } from "@/lib/crypto";
 import { getDb } from "@/lib/db/queries";
 import { pollDeviceFlow, startDeviceFlow } from "@/lib/providers/oauth";
@@ -82,6 +83,7 @@ function accountRow(providerId: string, label: string, credential: string) {
 }
 
 export async function addAccount(formData: FormData): Promise<void> {
+  await requireSession();
   const providerId = field(formData, "providerId");
   const label = field(formData, "label");
   const credential = field(formData, "credential");
@@ -120,6 +122,7 @@ function credentialOf(entry: unknown): string {
 }
 
 export async function bulkAddAccounts(formData: FormData): Promise<void> {
+  await requireSession();
   const providerId = field(formData, "providerId");
   const payload = field(formData, "payload");
 
@@ -161,6 +164,7 @@ export async function bulkAddAccounts(formData: FormData): Promise<void> {
 }
 
 export async function setAccountStatus(formData: FormData): Promise<void> {
+  await requireSession();
   const id = field(formData, "id");
   const status = field(formData, "status");
 
@@ -175,6 +179,7 @@ export async function setAccountStatus(formData: FormData): Promise<void> {
 }
 
 export async function deleteAccount(formData: FormData): Promise<void> {
+  await requireSession();
   const id = field(formData, "id");
 
   if (id) {
@@ -185,6 +190,7 @@ export async function deleteAccount(formData: FormData): Promise<void> {
 }
 
 export async function saveProviderSettings(formData: FormData): Promise<void> {
+  await requireSession();
   const providerId = field(formData, "providerId");
   const baseUrl = validatedBaseUrl(field(formData, "baseUrl"));
   const askPct = optionalNumber(formData, "askPct");
@@ -214,6 +220,7 @@ export async function saveProviderSettings(formData: FormData): Promise<void> {
 }
 
 export async function saveModelSettings(formData: FormData): Promise<void> {
+  await requireSession();
   const providerId = field(formData, "providerId");
   const modelId = field(formData, "modelId");
   const askPct = optionalNumber(formData, "askPct");
@@ -257,12 +264,14 @@ async function providerBaseUrl(providerId: string): Promise<string> {
 }
 
 export async function startConnect(formData: FormData): Promise<string> {
+  await requireSession();
   const providerId = field(formData, "providerId");
   const flow = await startDeviceFlow(await providerBaseUrl(providerId));
   return flow.authUrl;
 }
 
 export async function finishConnect(formData: FormData): Promise<string> {
+  await requireSession();
   const providerId = field(formData, "providerId");
   const state = field(formData, "state");
   if (!providerId || !state) throw new Error("Missing providerId or state.");
