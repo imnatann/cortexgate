@@ -88,12 +88,12 @@ No Tailwind. No UI kit. No animation library. Styling is CSS Modules plus the gl
 | `components/ui/` | `Tabs`, `Toggle`, `CopyButton`, `Modal`, `Drawer`, `InlineNotice`, `StatusChip`, `SpendBar`, `CodeBlock`, `SearchDialog`, `ThemeSwitcher`, `icons.tsx`, `charts/` (`Sparkline`, `AreaChart`, `BarChart`) |
 | `components/<route>/` | Feature components, one folder per console/feature route: landing, auth, dashboard, models, playground, combos, keys, logs, wallet, publisher, providers, docs, status |
 | `components/providers/` | `ProvidersManager` (tab list with `missing` chips), `ProviderSettingsPanel` (base URL, enabled, ask %, max concurrency), `AccountsPanel` (add, bulk paste, enable/disable/delete), `ModelTable` (serving toggle, ask %) |
-| `lib/` | `data.ts` (fixtures), `format.ts` (formatters), `seo.ts` (`SITE_NAME`, `SITE_URL`, `absoluteUrl`, `pageMetadata`), `themes.ts` (theme registry), `crypto.ts` (`seal`/`open`: AES-256-GCM for provider credentials when `CORTEXGATE_SECRET` is set; both take an optional passphrase for re-sealing), `auth.ts` (`hashPassword`, `verifyPassword`, `validateCredentials`, `signSession`, `readSession`, `sessionCookieOptions`; no `next/headers` so `proxy.ts` can import it), `auth-guard.ts` (`requireSession`), `combos/policy.ts` (the policy types, defaults and validators shared by the grid and `saveCombo`) |
+| `lib/` | `data.ts` (fixtures), `format.ts` (formatters), `seo.ts` (`SITE_NAME`, `SITE_URL`, `absoluteUrl`, `pageMetadata`), `themes.ts` (theme registry: six ids, `aurora` default), `crypto.ts` (`seal`/`open`: AES-256-GCM for provider credentials when `CORTEXGATE_SECRET` is set; both take an optional passphrase for re-sealing), `auth.ts` (`hashPassword`, `verifyPassword`, `validateCredentials`, `signSession`, `readSession`, `sessionCookieOptions`; no `next/headers` so `proxy.ts` can import it), `auth-guard.ts` (`requireSession`), `combos/policy.ts` (the policy types, defaults and validators shared by the grid and `saveCombo`) |
 | `lib/db/` | `schema.ts` (Drizzle tables: `providers`, `models`, `combos`, `combo_steps`, `traces`, `ledger_entries`, `publisher_nodes`, `pops`, `status_regions`, `policy_rows`, `api_keys`, plus the gateway config tables `gateway_providers`, `gateway_provider_accounts`, `gateway_provider_models` and `console_users`), `map.ts` (row ↔ fixture types), `queries.ts` (the console loader: `getConsoleData`), `keys.ts` (`hashKey`, `newKeySecret`, `displayPrefix`, `demoSecret`, `verifyKey`), `reseal.ts` (`resealCredentials`), `seed.ts` |
 | `lib/providers/` | Upstream adapters: `types.ts` (`ProviderAdapter` contract, `ProviderEvent`), `sse.ts` (de-frame and frame SSE), `openai.ts` (`createOpenAiAdapter` for Chat-Completions upstreams), `anthropic.ts` (Messages envelope), `responses.ts` ([OI] Responses API), `registry.ts` (the six providers plus selection), `gateway.ts` (upstream call, SSE translation, billing, trace, serving gate and failover), `settings.ts` (DB-first config with env fallback: `loadProviderSettings` for pages, `resolveConfig` for the gateway, `maskCredential`), `billing.ts` (`resolvePrice`, `costMicros`), `concurrency.ts` (in-process per-provider limiter), `oauth.ts` (CodeBuddy device flow: `startDeviceFlow`, `pollDeviceFlow`) |
 | `tests/` | `*.test.mts` unit suites (adapters, billing, concurrency, keys, SSE); `integration/*.test.mts` needs `DATABASE_URL` |
 | `scripts/` | `db-dump.sh`, `db-restore.sh`, `db-reseal.ts` behind `npm run db:dump` / `db:restore` / `db:reseal` |
-| `docs/screenshots/` | 95 full-page captures (19 page routes x 5 themes, 1440x900, captured 2026-11-28 from `npm start` while signed in) plus the index README |
+| `docs/screenshots/` | 114 full-page captures (19 page routes x 6 themes, 1440x900, captured 2026-11-28 from `npm start` while signed in) plus the index README |
 | `drizzle/` | Generated SQL migrations (`0000_sharp_shockwave.sql` … `0009_red_lyja.sql`) plus `meta/` |
 | `drizzle.config.ts` | drizzle-kit config; reads `DATABASE_URL` |
 | `public/` | Published static files: `AGENTS.md` (served at `/AGENTS.md`), `llms.txt` (served at `/llms.txt`), `deposit-qr.svg`. The `AGENTS.md` here is the agent brief for visitors, not this internal contract |
@@ -269,7 +269,7 @@ Do not report a change as done on the strength of reading the code.
 key, and its own hex token tables. That section is stale. `THEME_SPEC.md` owns palettes and theme
 ids and wins; the live token layer is `app/globals.css`. Do not copy section 1 of
 `CONSOLE_SPEC.md` into anything. `AGENT_CONTRACT.md` also still says "Daylight and Graphite themes
-both work"; all five themes work.
+both work"; all six themes work.
 
 ## 11. Memory policy
 

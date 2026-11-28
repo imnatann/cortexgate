@@ -1,11 +1,12 @@
 # CortexGate theme system: authoritative token contract
 
-Five themes, one semantic token layer. Every visual value comes from a CSS custom property
+Six themes, one semantic token layer. Every visual value comes from a CSS custom property
 declared on `:root` and overridden per `[data-theme="<id>"]`. Components never carry raw hex.
 
-Theme ids: `daylight`, `archival`, `graphite`, `quant`, `sovereign`.
+Theme ids: `aurora`, `daylight`, `archival`, `graphite`, `quant`, `sovereign`.
 Scheme attribute: `<html data-theme="<id>" data-scheme="light|dark">`, kept in sync by the bootstrap
-script and the switcher. Light: daylight, archival. Dark: graphite, quant, sovereign.
+script and the switcher. Light: aurora, daylight, archival. Dark: graphite, quant, sovereign.
+`aurora` is the default.
 
 Storage key: `cortexgate_theme`. The legacy key `cg-theme` is retired.
 
@@ -38,6 +39,22 @@ only allowed differences:
 2. graphite `--accent-ink` is `#0D0F12` (5.22 on `#3B82F6`) instead of white (3.68).
 3. Dark status `-bg` values are the brief's translucent tints pre-composited over their surface,
    so borders and nested tints stay predictable.
+4. aurora `--accent-text` is `#B84A1E`, not the palette's `#E06B38`, which measures 3.32:1 on
+   `--bg-surface` — under AA for the body-size text `--accent-text` paints (nav current page, inline
+   links, eyebrow labels). `#B84A1E` keeps the coral hue at 5.20:1 surface / 4.81:1 recessed.
+   `--accent-text-hover` moves with it to `#9C3F19`.
+
+### aurora
+```
+--bg-canvas #FDFDFB  --bg-surface #FFFFFF  --bg-elevated #FFFFFF  --bg-recessed #F7F6F3
+--bg-hover #F3F1EC   --bg-active #ECE9E2
+--border-subtle #EEECE7  --border-default #E6E4DF  --border-strong #CFCBC2
+--ink-primary #141413    --ink-secondary #4B4945  --ink-muted #66645F    --ink-inverse #FFFFFF
+--accent-primary #141413 --accent-primary-hover #2B2A28 --accent-ink #FFFFFF
+--accent-text #B84A1E    --accent-text-hover #9C3F19
+```
+The only light theme with a near-black `--accent-primary`: buttons are ink, and colour lives in
+`--accent-text` and the hero mesh. Ink on primary measures 18.43:1.
 
 ### daylight
 ```
@@ -181,27 +198,28 @@ uses that name. `--accent-ink` is only the ink on accent surfaces.
 ## Registry (`lib/themes.ts`)
 
 ```ts
-export type ThemeId = "daylight" | "archival" | "graphite" | "quant" | "sovereign";
+export type ThemeId = "aurora" | "daylight" | "archival" | "graphite" | "quant" | "sovereign";
 export type ThemeScheme = "light" | "dark";
 export interface ThemeDefinition {
   id: ThemeId;
-  name: string;          // "Daylight" | "Archival Paper" | "Graphite" | "Quant Terminal" | "Sovereign Pine"
-  subtitle: string;      // "Corporate standard" | "Warm editorial" | "Neutral dark" | "Trading desk" | "Pine & brass"
+  name: string;          // "Aurora Paper" | "Daylight" | "Archival Paper" | "Graphite" | "Quant Terminal" | "Sovereign Pine"
+  subtitle: string;      // "Luminous halftone" | "Corporate standard" | "Warm editorial" | "Neutral dark" | "Trading desk" | "Pine & brass"
   scheme: ThemeScheme;
   swatch: { canvas: string; surface: string; accent: string }; // preview chips only
 }
 export const THEMES: ThemeDefinition[];
 export const THEME_STORAGE_KEY = "cortexgate_theme";
-export const DEFAULT_THEME: ThemeId = "daylight";
+export const DEFAULT_THEME: ThemeId = "aurora";
 export function isThemeId(value: unknown): value is ThemeId;
 export function themeById(id: ThemeId): ThemeDefinition;
 export const LIGHT_THEMES: ThemeDefinition[];
 export const DARK_THEMES: ThemeDefinition[];
 ```
 
-Swatch values: daylight `#F6F7F9 #FFFFFF #1D4ED8`; archival `#F3EFE6 #FAF8F3 #C23B22`;
-graphite `#0D0F12 #14171C #3B82F6`; quant `#100F0D #171512 #E59A1A`;
-sovereign `#0B1210 #111B18 #CFA861`.
+Swatch values: aurora `#FDFDFB #FFFFFF #E06B38`; daylight `#F6F7F9 #FFFFFF #1D4ED8`;
+archival `#F3EFE6 #FAF8F3 #C23B22`; graphite `#0D0F12 #14171C #3B82F6`;
+quant `#100F0D #171512 #E59A1A`; sovereign `#0B1210 #111B18 #CFA861`.
+The aurora swatch chip keeps `#E06B38` because chips are decoration, not text.
 
 ## Switcher contract
 
@@ -226,8 +244,10 @@ export function ThemeSwitcher({ className, align = "end" }: { className?: string
 
 ## Bootstrap (layout.tsx)
 
-Inline script in `<head>`, before any body paint, that validates the stored id against the five
-ids, sets `data-theme` and `data-scheme` on `document.documentElement`, and defaults to `daylight`.
+Inline script in `<head>`, before any body paint, that validates the stored id against the ids in
+`THEMES`, sets `data-theme` and `data-scheme` on `document.documentElement`, and falls back to
+`DEFAULT_THEME`. The server-rendered `<html data-theme>` reads the same constant, so the two cannot
+disagree.
 No flash of the wrong palette. Also keep `color-scheme` correct per theme.
 
 ## Motion

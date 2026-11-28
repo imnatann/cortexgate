@@ -1,18 +1,19 @@
 # Screenshots
 
-Full-page captures of every page route in five themes, at 1440x900 desktop width.
+Full-page captures of every page route in six themes, at 1440x900 desktop width.
 
 Nineteen page routes are captured, which is every route the build renders as HTML: the 18 sitemap
 pages plus `/_not-found`. The six non-page routes (`/api/v1/chat/completions` and the five metadata
 routes `sitemap.xml`, `robots.txt`, `icon.svg`, `opengraph-image`, `twitter-image`) have no page to
 capture.
 
-Captured from `npm start` against the local cluster while signed in as the demo operator, so the
+Captured from `npm start` on the production build while signed in as the demo operator, so the
 console pages render their real forms rather than a redirect. The `12-auth` captures are taken on
 `/auth`, which the proxy does not gate.
 
 ## Themes
 
+- `aurora` — luminous halftone, coral and sky mesh over warm paper. The default.
 - `archival` — warm archival paper, ink-black type.
 - `daylight` — light neutral, high-contrast daylight.
 - `graphite` — dark graphite surfaces.
@@ -43,6 +44,25 @@ console pages render their real forms rather than a redirect. The `12-auth` capt
 
 ## Files
 
+- `aurora_01-home.png`
+- `aurora_02-dashboard.png`
+- `aurora_03-models.png`
+- `aurora_04-playground.png`
+- `aurora_05-combos.png`
+- `aurora_06-keys.png`
+- `aurora_07-logs.png`
+- `aurora_08-wallet.png`
+- `aurora_09-publisher.png`
+- `aurora_10-docs.png`
+- `aurora_11-status.png`
+- `aurora_12-auth.png`
+- `aurora_13-about.png`
+- `aurora_14-contact.png`
+- `aurora_15-terms.png`
+- `aurora_16-privacy.png`
+- `aurora_17-refund.png`
+- `aurora_18-providers.png`
+- `aurora_19-not-found.png`
 - `archival_01-home.png`
 - `archival_02-dashboard.png`
 - `archival_03-models.png`

@@ -329,7 +329,7 @@ lib/
   data.ts                typed fixtures, 1690 lines
   format.ts              usd, compactTokens, ms, pct, shortHash, classNames
   seo.ts                 SITE_URL, SITE_NAME, absoluteUrl, pageMetadata
-  themes.ts              the five-theme registry
+  themes.ts              the six-theme registry (aurora default)
   crypto.ts              seal/open provider credentials (AES-256-GCM) under CORTEXGATE_SECRET
   providers/             adapters: types, sse, openai, anthropic, responses, registry, gateway;
                          settings.ts resolves config DB-first with env fallback and masks credentials;
@@ -342,7 +342,7 @@ lib/
 tests/                   *.test.mts unit suites; integration/*.test.mts need DATABASE_URL
 scripts/                 db-dump.sh, db-restore.sh, db-reseal.ts
 proxy.ts                 console gate: redirects every console route to /auth without a session
-docs/screenshots/        95 themed full-page captures (19 page routes x 5 themes) and their README
+docs/screenshots/        114 themed full-page captures (19 page routes x 6 themes) and their README
 drizzle/                 0000_sharp_shockwave.sql … 0009_red_lyja.sql plus meta/
 drizzle.config.ts        drizzle-kit config, reads DATABASE_URL
 public/
@@ -419,7 +419,7 @@ initial bundle. Any component can trigger the warp with
 
 Skip link, one `h1` per route, landmarks on every page, visible focus rings, WAI-ARIA tabs, switch
 semantics on toggles, focus traps in modals and drawers, Escape to close, 44px minimum targets, AA
-contrast in all five themes, and a reduced-motion path that pauses the 3D scene and renders
+contrast in all six themes, and a reduced-motion path that pauses the 3D scene and renders
 playground responses instantly.
 
 ## Security headers
@@ -456,11 +456,11 @@ Two published files exist for automated visitors, distinct from the internal con
 | `DESIGN.md` | Original brief and dials. Historical context |
 | `AGENTS.md` | Operating contract for coding agents: stack, routes, rules, gates, conventions |
 | `PROGRESS.md` | Dated build log, verification results, open items |
-| `docs/screenshots/` | 95 full-page captures (19 page routes x 5 themes) and an index README |
+| `docs/screenshots/` | 114 full-page captures (19 page routes x 6 themes) and an index README |
 
 Known drift: `CONSOLE_SPEC.md` section 1 still lists two themes and the retired `cg-theme` key.
 `THEME_SPEC.md` owns palettes and wins; do not copy that section. `AGENT_CONTRACT.md` also still
-says "Daylight and Graphite" where all five themes work.
+says "Daylight and Graphite" where all six themes work.
 
 ## Testing
 
