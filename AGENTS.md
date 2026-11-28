@@ -10,11 +10,12 @@ Next.js App Router app. Every metric, rate, balance, key, trace, and payout is a
 `lib/data.ts`. A Postgres schema of eleven tables exists, and six routes read it through
 `lib/db/queries.ts`: `/dashboard`, `/logs`, `/models`, `/publisher`, `/status` and `/wallet`. Scalar
 aggregates and chart series stay fixtures, the remaining twelve routes are static pages with no table data, and every
-interaction is local React state. There is no auth, no payment rail, and no live model call;
-simulated behavior is labeled as simulated in context. With no `DATABASE_URL`, those six routes fall
-back to the fixtures too.
+interaction is local React state. There is no auth and no payment rail. The gateway endpoint does
+stream SSE and, when an upstream credential is configured, really calls it; with no provider
+configured its completion text is simulated and labeled as such. With no `DATABASE_URL`, those six
+routes fall back to the fixtures too.
 
-Do not describe this app as a working gateway or add network calls to make it one.
+Do not add network calls outside `lib/providers/` (upstream) and `lib/db/queries.ts` (database).
 
 ## 2. Run
 
@@ -65,7 +66,8 @@ No Tailwind. No UI kit. No animation library. Styling is CSS Modules plus the gl
 | `components/ui/` | `Tabs`, `Toggle`, `CopyButton`, `Modal`, `Drawer`, `InlineNotice`, `StatusChip`, `SpendBar`, `CodeBlock`, `SearchDialog`, `ThemeSwitcher`, `icons.tsx`, `charts/` (`Sparkline`, `AreaChart`, `BarChart`) |
 | `components/<route>/` | Feature components, one folder per console/feature route: landing, auth, dashboard, models, playground, combos, keys, logs, wallet, publisher, docs, status |
 | `lib/` | `data.ts` (fixtures), `format.ts` (formatters), `seo.ts` (`SITE_NAME`, `SITE_URL`, `absoluteUrl`, `pageMetadata`), `themes.ts` (theme registry) |
-| `lib/db/` | `schema.ts` (Drizzle tables: `providers`, `models`, `combos`, `combo_steps`, `traces`, `ledger_entries`, `publisher_nodes`, `pops`, `status_regions`, `policy_rows`, `api_keys`), `map.ts` (row ↔ fixture types), `queries.ts` (the only network call: `getConsoleData`), `seed.ts` |
+| `lib/db/` | `schema.ts` (Drizzle tables: `providers`, `models`, `combos`, `combo_steps`, `traces`, `ledger_entries`, `publisher_nodes`, `pops`, `status_regions`, `policy_rows`, `api_keys`), `map.ts` (row ↔ fixture types), `queries.ts` (the only database access: `getConsoleData`), `seed.ts` |
+| `lib/providers/` | Upstream adapters: `types.ts` (`ProviderAdapter` contract, `ProviderEvent`), `sse.ts` (de-frame and frame SSE), `openai.ts` (`createOpenAiAdapter` for Chat-Completions upstreams), `anthropic.ts` (Messages envelope), `responses.ts` ([OI] Responses API), `registry.ts` (the six providers plus selection), `gateway.ts` (upstream call, SSE translation, billing, trace) |
 | `drizzle/` | Generated SQL migrations (`0000_sharp_shockwave.sql`, `0001_dazzling_landau.sql`) plus `meta/` |
 | `drizzle.config.ts` | drizzle-kit config; reads `DATABASE_URL` |
 | `public/` | Published static files: `AGENTS.md` (served at `/AGENTS.md`), `llms.txt` (served at `/llms.txt`), `deposit-qr.svg`. The `AGENTS.md` here is the agent brief for visitors, not this internal contract |
@@ -80,6 +82,10 @@ Spec docs, and which wins:
 | `DESIGN.md` | Original brief and dials. Historical context only. |
 
 Conflict order: `THEME_SPEC.md` > `CONSOLE_SPEC.md` > `AGENT_CONTRACT.md` > `README.md`/`DESIGN.md`.
+
+**One way to add an upstream.** A new provider is an adapter (or `createOpenAiAdapter`) plus one
+`PROVIDERS` entry in `lib/providers/registry.ts` plus `<PREFIX>_BASE_URL` and `<PREFIX>_API_KEY`.
+Never a branch inside the route: the route sees only `ProviderAdapter`.
 
 ## 5. Routes
 
@@ -99,7 +105,7 @@ are `force-dynamic` and read Postgres server-side — `/`, `/auth`, `/combos`, `
 | `/keys` | console | API keys: generate, rotate, revoke, spend caps, rate limits |
 | `/logs` | console | Request traces: filters, CSV export, timing waterfall, settlement breakdown. Reads `getConsoleData()` server-side |
 | `/wallet` | console (via `WalletView`) | Credits wallet: amount and rail selection, token yield, deposit simulation, ledger. Reads `getConsoleData()` server-side |
-| `/api/v1/chat/completions` | API | The only write path: resolves a combo or model, bills at pool rates, inserts a `traces` row, adds to `api_keys.spend_micros`. Simulated completion; key check is a prefix match, not authentication |
+| `/api/v1/chat/completions` | API | The only write path: resolves a combo or model, bills at pool rates, inserts a `traces` row, adds to `api_keys.spend_micros`, and streams SSE when `stream: true`. Upstreams come from the adapter registry in `lib/providers/registry.ts`; `GET` lists them. Key check is a prefix match, not authentication |
 | `/publisher` | console (via `PublisherView`) | Publisher console: earnings, payout settings, capacity nodes. Reads `getConsoleData()` server-side |
 | `/auth` | standalone (logo + `ThemeSwitcher`) | Split sign in / sign up with validated form and simulated OAuth |
 | `/docs` | site header/footer | Docs: quickstart, three API surfaces, coding agent setup, live code panel |
@@ -144,8 +150,8 @@ Non-negotiable. Each one is enforced by `THEME_SPEC.md`, `CONSOLE_SPEC.md`, or `
   `bigint` micro-USD columns (`pool_in_micros` and friends), never as a float or an `integer` —
   int4 caps at $2,147. `lib/db/map.ts` converts at the boundary. Display-only date and time strings
   (`traces.time`, `ledger_entries.date`, `api_keys.last_used`, `api_keys.created_at`) stay `text`.
-  `lib/db/queries.ts` is the only place allowed to make a network call. Never add a fetch
-  or database call anywhere else.
+  `lib/db/queries.ts` is the only place allowed to touch the database. Upstream HTTP lives only in
+  `lib/providers/`, through the adapter contract. Never add a fetch or database call anywhere else.
 - **No scroll-reveal effects, no entrance animations, no glow.** One cinematic moment (the hero);
   theme switches transition colour only, and `prefers-reduced-motion` removes it.
 

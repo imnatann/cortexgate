@@ -3,8 +3,9 @@
 Pay-as-you-go multi-LLM gateway and pooled inference marketplace, built as a Next.js 16 App Router
 site. Every metric, rate, balance, key and trace is a typed fixture in `lib/data.ts` — except the six
 data routes, which can optionally read Postgres; every interaction is local React state.
-This is a concept interface, not a billing system: no payment rail, no auth provider, no live model
-call.
+This is a concept interface, not a billing system: no payment rail, no auth provider, and no live
+model call unless an upstream credential is configured. The gateway endpoint really streams SSE; see
+below.
 
 Status: builds green. `npm run typecheck` and `npm run build` both exit 0 and the build renders
 24 routes (12 prerendered, 12 dynamic). The app needs nothing on the machine besides Node.
@@ -40,7 +41,7 @@ nodes, `pops` the edge points of presence, `status_regions` the per-region uptim
 friends) and the chart series — stays a typed fixture in `lib/data.ts`, because none of them is a
 row in any table. `traceWaterfall` is the one exception worth naming: it describes a single request
 by id and is used only when that request is present in `traces`. There is still no auth, no payment
-rail and no live model call either way.
+rail and no live model call unless a provider credential is configured.
 
 `DATABASE_URL` is the only variable this path needs, and it is read at request time, so the build
 needs no secret. The eleven data routes read server-side and are `force-dynamic`; the other twelve
@@ -63,14 +64,63 @@ bills the request at that model's pool rates, records a `traces` row, and adds t
 key's `spend_micros`.
 
 ```bash
-curl -X POST localhost:3000/api/v1/chat/completions \
+curl -N -X POST localhost:3000/api/v1/chat/completions \
   -H "Authorization: Bearer sk-cg-9e21" -H "content-type: application/json" \
-  -d '{"model":"combo/coding-pro","messages":[{"role":"user","content":"hi"}]}'
+  -d '{"model":"combo/coding-pro","stream":true,"messages":[{"role":"user","content":"hi"}]}'
 ```
 
-The response is an [OI]-shaped completion with `usage`, plus `x-cortexgate-trace-id`,
-`x-cortexgate-cost-micros` and `x-cortexgate-simulated: true`. The request appears at the top of
-`/logs` and `/dashboard` immediately, and the key's spend moves on `/keys`.
+With `stream: true` the response is `text/event-stream`, framed exactly as [OI] clients expect:
+`data: {…}` lines carrying `chat.completion.chunk` objects, each with one delta. The first chunk
+carries `{"role":"assistant","content":""}`; text arrives as `delta.content`, reasoning as
+`delta.reasoning_content`, tool calls as `delta.tool_calls`; the last content chunk carries
+`finish_reason`. Then a usage frame whose `choices` is `[]` and whose `usage` holds
+`prompt_tokens`, `completion_tokens` and `total_tokens`, then `data: [DONE]`. A mid-stream upstream
+error is written as an `{ "error": … }` frame followed by `[DONE]`, so the client still terminates.
+The response also carries `x-cortexgate-trace-id` and `x-cortexgate-provider`, plus
+`x-cortexgate-simulated: true` when no upstream answered.
+
+Without `stream: true` the same events are aggregated into one JSON `chat.completion` body with
+`usage`. That holds even when the upstream only streams: the collector drains its SSE stream and
+answers once, so a non-streaming caller never needs a second request shape.
+
+The request appears at the top of `/logs` and `/dashboard` immediately, and the key's spend moves on
+`/keys`. The trace is written in a `finally`, so a client that disconnects mid-stream still leaves
+the tokens it was served. That trace reads `200 OK` with a note naming the disconnect, not
+`BLOCKED` — the upstream answered, the caller left, and the delivered tokens are still billed.
+
+### Providers
+
+Everything upstream lives in `lib/providers/`. `types.ts` is the contract — one `ProviderAdapter`
+per upstream, doing exactly three things: build the request, translate the upstream stream into
+`ProviderEvent`s, and parse a whole non-streamed body into the same events. `sse.ts` de-frames and
+frames SSE, `gateway.ts` owns the upstream call, translation, billing and trace, and `registry.ts`
+lists the providers. Nothing else in the app knows an upstream's URL, headers or SSE vocabulary.
+
+| id | protocol | env prefix | notes |
+|---|---|---|---|
+| `codebuddy` | `openai` | `CODEBUDDY` | Rejects `stream: false`, so the adapter always streams upstream and aggregates for non-streaming callers; also requires a `system` message and inserts an empty one when absent |
+| `codebuddy-cn` | `openai` | `CODEBUDDY_CN` | Separate host, credentials and model pool from the international edition — a region split, not a flag; same upstream rules |
+| `deepaicode` | `openai` | `DEEPAICODE` | Sends the credential as a bare `Api-Key` header, not `Authorization: Bearer` |
+| `cline` | `openai` | `CLINE` | The hosted `api.cline.bot` endpoint; Cline exposes no local inference API, so this is its cloud service |
+| `codex` | `responses` | `CODEX` | Speaks only the Responses API — `wire_api = "chat"` is rejected upstream. Sends `openai-beta`, and `CODEX_ACCOUNT_ID` adds `chatgpt-account-id` when set |
+| `claude` | `anthropic` | `CLAUDE` | Messages envelope: `system` is a top-level field and `max_tokens` is required (defaults to 1024 here) |
+
+`GET /api/v1/chat/completions` returns the same list with `configured: true/false`, so an operator
+can see which upstreams have credentials without reading env.
+
+### Adding a provider
+
+A Chat-Completions-shaped upstream needs no new translation code: call `createOpenAiAdapter` from
+`lib/providers/openai.ts` with its `id`, `label`, `envPrefix`, `path` and, where they differ, `auth`,
+`staticHeaders`, `forceStream` or `requireSystem`. Anything else gets a file in `lib/providers/`
+implementing `ProviderAdapter` (`buildRequest`, `parseEvent`, `parseResponse`) — `anthropic.ts` and
+`responses.ts` are the two worked examples. Either way, add one entry to `PROVIDERS` in
+`lib/providers/registry.ts` and set `<PREFIX>_BASE_URL` and `<PREFIX>_API_KEY`. No route changes.
+
+Selection is explicit header first, then `CORTEXGATE_PROVIDER`, then the single configured provider;
+with none of those, the request is answered from the simulated reply. Pinning a known but
+unconfigured provider returns 503 `provider_unavailable` rather than silently falling back to a
+different upstream than the caller asked for; an unknown id returns 400 listing the known ids.
 
 What it refuses, and why:
 
@@ -79,16 +129,20 @@ What it refuses, and why:
 | No `DATABASE_URL` | 503 | A request that is not recorded as a trace is not a request this build can honour |
 | Key prefix not in `api_keys` | 401 | |
 | Key not scoped to that route | 403 | `allowedRoutes` must contain the slug, the model id, or `All models` |
-| `spend + cost` over the cap | 402 | |
-| `stream: true` | 400 | Streaming is not implemented; the message says so |
+| `spend + cost` over the cap | 402 | The check is a pre-flight estimate: prompt tokens are estimated at 4 characters each and the output side assumes `max_tokens` (default 1024). The real charge comes from upstream-reported usage, so a request can finish slightly over the cap |
 | Unknown model or combo | 404 | |
+| Pinned provider known but unconfigured | 503 | `provider_unavailable`; the message names the two env vars it needs |
+| Pinned provider id unknown | 400 | The body lists the known ids |
 
-Three limits worth stating plainly. **The completion text is simulated** — this repo has no upstream
-credentials, so the body is a fixed reply and the `x-cortexgate-simulated` header says so. **The key
-check is a demo boundary, not authentication**: keys are seeded as display prefixes such as
-`sk-cg-1c77...8d3b`, so any token beginning one of them is accepted; real keys need a hash column
-first. **Only one hop is billed**: a combo resolves to its PRIMARY step, and no failover is
-attempted, so the trace never shows the `FAILOVER` status the seeded rows demonstrate.
+Three limits worth stating plainly. **Streaming is real; the completion text is still simulated when
+no provider is configured.** With no `<PREFIX>_BASE_URL`/`_API_KEY` pair set, no upstream is
+reachable, so the body is a fixed reply split into word-sized deltas and the
+`x-cortexgate-simulated` header says so. **The key check is a demo boundary, not authentication**:
+keys are seeded as display prefixes such as `sk-cg-1c77...8d3b`, so any token beginning one of them
+is accepted; real keys need a hash column first. **Only one hop is billed**: a combo resolves to its
+PRIMARY step, and no failover is attempted, so the trace never shows the `FAILOVER` status the
+seeded rows demonstrate. A failed hop bills zero, which is why a `BLOCKED` trace can sit beside a
+non-zero attempt count.
 
 ### Provisioning (local)
 
@@ -326,6 +380,6 @@ says "Daylight and Graphite" where all five themes work.
 ## Not included
 
 No payment processing, no auth provider, no analytics, no test suite and no container dependency.
-The only server-side data path is the optional console read in `lib/db/queries.ts`; everything else
-is local state. The retired knowledge-graph stack is not part of this project; see `PROGRESS.md` for
-that history.
+The server-side paths are the optional console read in `lib/db/queries.ts` and the gateway
+endpoint's upstream calls in `lib/providers/`; everything else is local state. The retired
+knowledge-graph stack is not part of this project; see `PROGRESS.md` for that history.

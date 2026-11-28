@@ -3,7 +3,8 @@
 CortexGate is a concept interface for a pay-as-you-go multi-LLM gateway and pooled inference
 marketplace: a Next.js 16 App Router site whose interactions are local state. Eleven routes read an
 optional Postgres database through one loader; scalar aggregates and chart series remain typed
-fixtures in `lib/data.ts`. There is no live model call.
+fixtures in `lib/data.ts`. There is no live model call unless an upstream credential is configured;
+the gateway endpoint itself is real and streams SSE.
 
 Markdown in this directory is the source of truth. `THEME_SPEC.md` is authoritative for tokens,
 `CONSOLE_SPEC.md` for the console shell, `README.md` for routes and structure.
@@ -355,8 +356,65 @@ out of scope, 402 over cap, 404 unknown, 400 for `stream` and for empty `message
 database. Cost arithmetic cross-checked by hand: `(10 x 660000 + 41 x 3300000) / 1e6 = 142`.
 `npm run typecheck` clean; `next build` exit 0 with 24 routes.
 
+### Streaming and providers
+
+The gateway now streams. `POST /api/v1/chat/completions` with `stream: true` answers
+`text/event-stream`: a role chunk, `delta.content` and `delta.reasoning_content` chunks, `tool_calls`
+chunks, a finish chunk, a usage frame with empty `choices`, then `[DONE]`. A non-streaming caller
+gets one aggregated `chat.completion` body even when the upstream only streams, because the same
+event collector drains the upstream SSE. Billing and the trace write are unchanged, except that a
+failed hop now bills zero.
+
+Upstreams moved behind a provider layer in `lib/providers/`: `types.ts` is the `ProviderAdapter`
+contract and the `ProviderEvent` union, `sse.ts` de-frames and frames SSE, `openai.ts` is one
+factory for every Chat-Completions-shaped upstream, `anthropic.ts` translates the Messages envelope,
+`responses.ts` the Responses API, `registry.ts` lists the providers and resolves which one answers,
+and `gateway.ts` owns the upstream call, SSE translation, billing and the trace row.
+
+An adapter does exactly three things: build the upstream request, turn one de-framed SSE payload
+into `ProviderEvent`s, and turn a whole non-streamed body into the same events. Nothing outside
+`lib/providers/` knows an upstream's URL, headers or SSE vocabulary.
+
+Six providers, three protocol families:
+
+- `openai` — `codebuddy`, `codebuddy-cn`, `deepaicode`, `cline`. CodeBuddy rejects `stream: false`
+  and requires a `system` message, so its adapter forces streaming and inserts an empty system
+  message; the CN edition is a separate host, credential and model pool. DeepAICode sends a bare
+  `Api-Key` header. Cline is the hosted `api.cline.bot` service.
+- `responses` — `codex`. Codex speaks only the Responses API (`wire_api = "chat"` is rejected
+  upstream), so the adapter sends `openai-beta` and optionally `CODEX_ACCOUNT_ID` as
+  `chatgpt-account-id`.
+- `anthropic` — `claude`. Messages envelope: `system` is top-level, `max_tokens` is required, and
+  the stream is typed events rather than repeated chunks.
+
+Selection is `x-cortexgate-provider` → `CORTEXGATE_PROVIDER` → the single configured provider, else
+the simulated reply. A pinned but unconfigured provider is a 503 `provider_unavailable`; an unknown
+id is a 400. That is deliberate: silently answering from a different upstream would make a routing
+bug look like a success.
+
+**The usage-merge bug.** The first streaming run against Anthropic recorded `prompt_tokens: 0` in
+the trace. `message_start` reports input tokens once and `message_delta` reports output tokens
+cumulatively, so the later event overwrote the earlier count with zeros. Usage events now merge
+field-by-field with `max` instead of replacing, which is also why every adapter reports totals, never
+deltas. The trace and the usage frame both read the merged totals.
+
+**Failed hops bill zero.** `cost_micros` is `0` and the trace status is `BLOCKED` with the upstream
+message in `note` when the provider errors, matching the FAQ rule that you pay for the attempt that
+produced a completion. The key's spend moves by zero.
+
+Verified against a local mock upstream speaking all six real protocols: text, reasoning, usage and
+`[DONE]` were correct for each adapter, non-stream aggregation through Codex produced one complete
+body, and the existing 401/402/403/404/400/503 paths still answer correctly. No real upstream
+credential was used.
+
 ## Open items
 
+- No real upstream credentials were ever used. All six adapters were proven against a mock speaking
+  the documented protocols, so an upstream that has drifted from its documentation is unverified.
+- Tool-call streaming is forwarded but not aggregated across frames: each `tool_calls` delta goes
+  out at index 0, and the non-streaming path drops tool calls entirely.
+- `reasoning_content` is forwarded on the stream but has no matching field in the stored trace, so
+  the reasoning text is not recoverable from `/logs`.
 - `CONSOLE_SPEC.md` section 1 is stale (two themes, `cg-theme`).
 - Screenshots live only in `/tmp/ship`; nothing is committed.
 - There is no automated test suite; the dataset generators (`buildTraceHistory`, `buildLedger`) are

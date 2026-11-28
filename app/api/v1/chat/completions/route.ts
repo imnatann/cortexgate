@@ -1,34 +1,65 @@
-import { eq, sql } from "drizzle-orm";
-import { apiKeys, comboSteps, combos, models, pops, traces } from "@/lib/db/schema";
+import { eq } from "drizzle-orm";
+import { apiKeys, comboSteps, combos, models, pops } from "@/lib/db/schema";
 import { getDb } from "@/lib/db/queries";
+import { respond } from "@/lib/providers/gateway";
+import { isConfigured, PROVIDERS, resolveProvider, upstreamModel } from "@/lib/providers/registry";
+import type { ChatMessage, ChatRequest } from "@/lib/providers/types";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-interface ChatRequest {
-  model?: unknown;
-  messages?: unknown;
-  max_tokens?: unknown;
-  stream?: unknown;
-}
-
-const fail = (status: number, type: string, message: string) =>
-  Response.json({ error: { type, message } }, { status });
+const fail = (status: number, type: string, message: string, headers?: Record<string, string>) =>
+  Response.json({ error: { type, message } }, { status, headers });
 
 /** Characters/4, floored at one token, which is how the playground already estimates usage. */
 const countTokens = (text: string) => Math.max(1, Math.ceil(text.length / 4));
 
-const REPLIES = [
-  "Pooled capacity answered this request. The route resolved to a single upstream, so the completion you see is one hop, not an aggregate of several.",
-  "Billing is per token against the pool rate of the model that answered, not against its list price. The charge appears on the trace and on the key's running spend.",
-  "Failover is recorded per attempt: the hop that produced this text is billed, and a failed hop before it would carry a zero charge.",
-  "Cache affinity is keyed on the prompt prefix. A repeat of this prefix would bill its input at the cached rate rather than the full pool rate.",
-];
+interface RawRequest {
+  model?: unknown;
+  messages?: unknown;
+  max_tokens?: unknown;
+  temperature?: unknown;
+  top_p?: unknown;
+  stream?: unknown;
+}
+
+/** Validates the [OI] body into the gateway's own shape, rejecting rather than guessing. */
+function parseBody(raw: RawRequest): { request: ChatRequest & { maxTokens: number } } | { error: string } {
+  if (typeof raw.model !== "string" || raw.model === "") return { error: "`model` is required." };
+  if (!Array.isArray(raw.messages) || raw.messages.length === 0) {
+    return { error: "`messages` must be a non-empty array." };
+  }
+
+  const messages: ChatMessage[] = [];
+  for (const entry of raw.messages) {
+    const message = entry as { role?: unknown; content?: unknown };
+    const role = message.role;
+    if (role !== "system" && role !== "user" && role !== "assistant" && role !== "tool") {
+      return { error: "Every message needs role system, user, assistant or tool." };
+    }
+    if (typeof message.content !== "string") {
+      return { error: "Every message needs a string `content`." };
+    }
+    messages.push({ role, content: message.content });
+  }
+
+  return {
+    request: {
+      model: raw.model,
+      messages,
+      stream: raw.stream === true,
+      // The cap is a pre-flight estimate; the actual charge comes from upstream-reported usage
+      // and can differ for non-English prompts.
+      maxTokens: typeof raw.max_tokens === "number" ? raw.max_tokens : 1024,
+      ...(typeof raw.temperature === "number" ? { temperature: raw.temperature } : {}),
+      ...(typeof raw.top_p === "number" ? { topP: raw.top_p } : {}),
+    },
+  };
+}
 
 /**
- * The gateway's only job is to make one request visible: resolve a route, bill it at pool
- * rates, and record a trace row. The completion text is simulated — this repo has no upstream
- * credentials — so the response carries `x-cortexgate-simulated: true`.
+ * The gateway. Speaks [OI] Chat Completions to the caller, and speaks whatever the selected
+ * upstream speaks on the other side — the adapter registry owns that difference.
  */
 export async function POST(request: Request) {
   const db = getDb();
@@ -41,84 +72,71 @@ export async function POST(request: Request) {
   }
 
   // Demo boundary, not authentication: keys are seeded as display prefixes ("sk-cg-1c77...8d3b"),
-  // so the endpoint accepts any token that begins one of them. Real keys need hashing first.
+  // so any token that begins one of them is accepted. Real keys need hashing first.
   const token = (request.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "").trim();
-  // "sk-cg-" is 6 characters and the seeded prefix fragment is 4 hex, so 10 is the shortest key.
   if (token.length < 10) {
     return fail(401, "authentication_error", "Send an API key as `Authorization: Bearer sk-cg-...`.");
   }
   const keys = await db.select().from(apiKeys);
   const key = keys.find((row) => row.prefix.startsWith(token));
-  if (!key) {
-    return fail(401, "authentication_error", "No API key matches that prefix.");
-  }
+  if (!key) return fail(401, "authentication_error", "No API key matches that prefix.");
 
-  let body: ChatRequest;
+  let raw: RawRequest;
   try {
-    body = (await request.json()) as ChatRequest;
+    raw = (await request.json()) as RawRequest;
   } catch {
     return fail(400, "invalid_request_error", "The body is not valid JSON.");
   }
-  if (body.stream === true) {
-    return fail(
-      400,
-      "invalid_request_error",
-      "stream is not implemented in this build; send stream:false or omit it.",
-    );
-  }
-  if (typeof body.model !== "string" || body.model === "") {
-    return fail(400, "invalid_request_error", "`model` is required.");
-  }
-  if (!Array.isArray(body.messages) || body.messages.length === 0) {
-    return fail(400, "invalid_request_error", "`messages` must be a non-empty array.");
-  }
-
-  const prompt = body.messages
-    .map((message) => {
-      const entry = message as { role?: unknown; content?: unknown };
-      return `${typeof entry.role === "string" ? entry.role : "user"}: ${String(entry.content ?? "")}`;
-    })
-    .join("\n");
+  const parsed = parseBody(raw);
+  if ("error" in parsed) return fail(400, "invalid_request_error", parsed.error);
+  const { request: chat } = parsed;
 
   const catalog = await db.select().from(models);
   const routes = await db.select().from(combos);
-  const route = routes.find((row) => row.slug === body.model);
+  const route = routes.find((row) => row.slug === chat.model);
   // A combo answers from its PRIMARY step, the same step the studio labels as the entry point.
   const primary = route
     ? (await db.select().from(comboSteps).where(eq(comboSteps.comboId, route.id))).find(
         (step) => step.position === 0,
       )
     : undefined;
-  const modelId = route ? primary?.modelId : body.model;
+  const modelId = route ? primary?.modelId : chat.model;
   const model = catalog.find((row) => row.id === modelId);
   if (!model) {
     return fail(
       404,
       "invalid_request_error",
-      `Unknown model or combo \`${body.model}\`. Use a combo slug or a model id from /models.`,
+      `Unknown model or combo \`${chat.model}\`. Use a combo slug or a model id from /models.`,
     );
   }
 
-  const allowed = key.allowedRoutes;
   const routeName = route ? route.slug : "direct";
+  const allowed = key.allowedRoutes;
   if (!allowed.includes("All models") && !allowed.includes(routeName) && !allowed.includes(model.id)) {
+    return fail(403, "permission_error", `Key \`${key.name}\` is not scoped to \`${routeName}\`.`);
+  }
+
+  const provider = resolveProvider(request.headers.get("x-cortexgate-provider"));
+
+  // Refuse up front when the caller pinned a provider that cannot be reached, instead of silently
+  // answering from a different upstream than the one they asked for.
+  const pinned = (request.headers.get("x-cortexgate-provider") ?? "").trim().toLowerCase();
+  if (pinned !== "" && provider === null) {
+    const known = PROVIDERS.find((entry) => entry.id === pinned);
     return fail(
-      403,
-      "permission_error",
-      `Key \`${key.name}\` is not scoped to \`${routeName}\`.`,
+      known ? 503 : 400,
+      known ? "provider_unavailable" : "invalid_request_error",
+      known
+        ? `Provider \`${pinned}\` is not configured. Set ${known.id.toUpperCase().replace(/-/g, "_")}_BASE_URL and _API_KEY.`
+        : `Unknown provider \`${pinned}\`. Known: ${PROVIDERS.map((entry) => entry.id).join(", ")}.`,
     );
   }
 
-  const tokensIn = countTokens(prompt);
-  const requested = typeof body.max_tokens === "number" ? body.max_tokens : 512;
-  const reply = REPLIES[Math.abs(tokensIn + model.id.length) % REPLIES.length]!;
-  const tokensOut = Math.min(Math.max(1, requested), countTokens(reply));
-  // poolInMicros is micro-USD per 1M tokens, so tokens x rate / 1M is already micro-USD.
-  const costMicros = Math.round(
-    (tokensIn * model.poolInMicros + tokensOut * model.poolOutMicros) / 1_000_000,
+  const promptTokens = countTokens(chat.messages.map((message) => message.content).join("\n"));
+  const worstCase = Math.round(
+    (promptTokens * model.poolInMicros + chat.maxTokens * model.poolOutMicros) / 1_000_000,
   );
-
-  if (key.spendMicros + costMicros > key.capMicros) {
+  if (key.spendMicros + worstCase > key.capMicros) {
     return fail(
       402,
       "insufficient_quota",
@@ -126,59 +144,33 @@ export async function POST(request: Request) {
     );
   }
 
-  const started = Date.now();
-  const id = `req_${Math.floor(Math.random() * 0xfffffff)
-    .toString(16)
-    .padStart(7, "0")}`;
-  const time = new Date().toISOString().slice(11, 19);
   const edge = await db.select().from(pops).orderBy(pops.code).limit(1);
 
-  await db.insert(traces).values({
-    id,
-    time,
-    recordedAt: new Date(),
-    route: routeName,
-    modelId: model.id,
+  return respond({
+    db,
+    key: { id: key.id },
+    model: { id: model.id, poolInMicros: model.poolInMicros, poolOutMicros: model.poolOutMicros },
+    routeName,
     pop: edge[0]?.code ?? "SGP-01",
-    ttftMs: Math.max(1, Date.now() - started),
-    tokensIn,
-    tokensOut,
-    costMicros,
-    status: "200 OK",
+    provider,
+    upstreamModelId: provider ? upstreamModel(model.id, provider) : model.id,
+    request: chat,
+    requestId: `req_${Math.floor(Math.random() * 0xfffffff)
+      .toString(16)
+      .padStart(7, "0")}`,
+    signal: request.signal,
   });
-  await db
-    .update(apiKeys)
-    .set({
-      spendMicros: sql`${apiKeys.spendMicros} + ${costMicros}`,
-      lastUsed: "just now",
-    })
-    .where(eq(apiKeys.id, key.id));
+}
 
-  return Response.json(
-    {
-      id: `chatcmpl_${id.slice(4)}`,
-      object: "chat.completion",
-      created: Math.floor(Date.now() / 1000),
-      model: model.id,
-      choices: [
-        {
-          index: 0,
-          message: { role: "assistant", content: reply },
-          finish_reason: "stop",
-        },
-      ],
-      usage: {
-        prompt_tokens: tokensIn,
-        completion_tokens: tokensOut,
-        total_tokens: tokensIn + tokensOut,
-      },
-    },
-    {
-      headers: {
-        "x-cortexgate-trace-id": id,
-        "x-cortexgate-cost-micros": String(costMicros),
-        "x-cortexgate-simulated": "true",
-      },
-    },
-  );
+/** Lists which upstreams are reachable, so an operator can debug config without reading env. */
+export async function GET() {
+  return Response.json({
+    object: "list",
+    data: PROVIDERS.map((provider) => ({
+      id: provider.id,
+      label: provider.label,
+      protocol: provider.protocol,
+      configured: isConfigured(provider),
+    })),
+  });
 }
