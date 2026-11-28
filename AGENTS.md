@@ -7,13 +7,16 @@ Operating notes for coding agents in `cortexgate-app`. Read this before touching
 
 A concept site for a pay-as-you-go multi-LLM gateway and pooled inference marketplace, built as a
 Next.js App Router app. Every metric, rate, balance, key, trace, and payout is a typed fixture in
-`lib/data.ts`. A Postgres schema of fourteen tables exists: eleven data tables read through
-`lib/db/queries.ts` by the console and public routes, and three gateway-config tables read by
-`lib/providers/settings.ts` for `/providers`, `/status` and the gateway. Twelve routes read Postgres
+`lib/data.ts`. A Postgres schema of fifteen tables exists: eleven data tables read through
+`lib/db/queries.ts` by the console and public routes, three gateway-config tables read by
+`lib/providers/settings.ts` for `/providers`, `/status` and the gateway, and `console_users` for the
+console sign-in. Twelve routes read Postgres
 server-side: `/`, `/auth`, `/combos`, `/dashboard`, `/keys`, `/logs`, `/models`, `/playground`,
 `/providers`, `/publisher`, `/status` and `/wallet`. Scalar aggregates and chart series stay
 fixtures, the remaining routes are static pages with no table data, and playground completions and key
-rotation are local React state. There is no auth in front of the console and no payment rail. The
+rotation are local React state. The console is login-gated: `proxy.ts` redirects every console route
+to `/auth` without a session cookie, and each write action calls `requireSession()` itself. There is
+no payment rail. The
 gateway endpoint does stream SSE and, when an upstream credential is configured, really calls it;
 with no provider configured its completion text is simulated and labeled as such. It verifies API
 keys by SHA-256 hash, enforces per-model serving, per-provider concurrency and ask-price billing, and
@@ -35,11 +38,12 @@ database access in `lib/db/`, `lib/providers/settings.ts`, and the server action
 | `npm run typecheck` | `tsc --noEmit` |
 | `npm run db:generate` | Generate SQL migrations from `lib/db/schema.ts` into `drizzle/` |
 | `npm run db:migrate` | Apply pending migrations (needs `DATABASE_URL`) |
-| `npm run db:seed` | Load the fixtures into all fourteen tables (needs `DATABASE_URL`) |
+| `npm run db:seed` | Load the fixtures into every table, plus the `demo@cortexgate.ai` operator (needs `DATABASE_URL`) |
 | `npm run db:dump` | `pg_dump` the local cluster into `backups/cortexgate-<utc>.sql` |
 | `npm run db:restore` | Restore a dump into the cluster: `npm run db:restore -- backups/<file>.sql` (overwrites rows) |
-| `npm test` | Unit suites: adapters, billing, concurrency, keys, refresh, SSE (29 tests, no database) |
-| `npm run test:db` | Integration suites against `DATABASE_URL` (7 tests; skipped when unset) |
+| `npm run db:reseal` | Re-encrypt every sealed credential from `CORTEXGATE_SECRET_OLD` to `CORTEXGATE_SECRET` in one transaction |
+| `npm test` | Unit suites: adapters, auth, billing, concurrency, keys, policy, refresh, SSE (40 tests, no database) |
+| `npm run test:db` | Integration suites against `DATABASE_URL` (10 tests; skipped when unset) |
 | `npm run test:e2e` | The streaming route end to end against a mock upstream (4 tests; skipped when unset) |
 
 Node 20+ required. The site runs on fixtures with no environment file; `DATABASE_URL` is needed only
@@ -84,13 +88,13 @@ No Tailwind. No UI kit. No animation library. Styling is CSS Modules plus the gl
 | `components/ui/` | `Tabs`, `Toggle`, `CopyButton`, `Modal`, `Drawer`, `InlineNotice`, `StatusChip`, `SpendBar`, `CodeBlock`, `SearchDialog`, `ThemeSwitcher`, `icons.tsx`, `charts/` (`Sparkline`, `AreaChart`, `BarChart`) |
 | `components/<route>/` | Feature components, one folder per console/feature route: landing, auth, dashboard, models, playground, combos, keys, logs, wallet, publisher, providers, docs, status |
 | `components/providers/` | `ProvidersManager` (tab list with `missing` chips), `ProviderSettingsPanel` (base URL, enabled, ask %, max concurrency), `AccountsPanel` (add, bulk paste, enable/disable/delete), `ModelTable` (serving toggle, ask %) |
-| `lib/` | `data.ts` (fixtures), `format.ts` (formatters), `seo.ts` (`SITE_NAME`, `SITE_URL`, `absoluteUrl`, `pageMetadata`), `themes.ts` (theme registry), `crypto.ts` (`seal`/`open`: AES-256-GCM for provider credentials when `CORTEXGATE_SECRET` is set) |
-| `lib/db/` | `schema.ts` (Drizzle tables: `providers`, `models`, `combos`, `combo_steps`, `traces`, `ledger_entries`, `publisher_nodes`, `pops`, `status_regions`, `policy_rows`, `api_keys`, plus the gateway config tables `gateway_providers`, `gateway_provider_accounts`, `gateway_provider_models`), `map.ts` (row ↔ fixture types), `queries.ts` (the console loader: `getConsoleData`), `keys.ts` (`hashKey`, `newKeySecret`, `displayPrefix`, `demoSecret`, `verifyKey`), `seed.ts` |
+| `lib/` | `data.ts` (fixtures), `format.ts` (formatters), `seo.ts` (`SITE_NAME`, `SITE_URL`, `absoluteUrl`, `pageMetadata`), `themes.ts` (theme registry), `crypto.ts` (`seal`/`open`: AES-256-GCM for provider credentials when `CORTEXGATE_SECRET` is set; both take an optional passphrase for re-sealing), `auth.ts` (`hashPassword`, `verifyPassword`, `validateCredentials`, `signSession`, `readSession`, `sessionCookieOptions`; no `next/headers` so `proxy.ts` can import it), `auth-guard.ts` (`requireSession`), `combos/policy.ts` (the policy types, defaults and validators shared by the grid and `saveCombo`) |
+| `lib/db/` | `schema.ts` (Drizzle tables: `providers`, `models`, `combos`, `combo_steps`, `traces`, `ledger_entries`, `publisher_nodes`, `pops`, `status_regions`, `policy_rows`, `api_keys`, plus the gateway config tables `gateway_providers`, `gateway_provider_accounts`, `gateway_provider_models` and `console_users`), `map.ts` (row ↔ fixture types), `queries.ts` (the console loader: `getConsoleData`), `keys.ts` (`hashKey`, `newKeySecret`, `displayPrefix`, `demoSecret`, `verifyKey`), `reseal.ts` (`resealCredentials`), `seed.ts` |
 | `lib/providers/` | Upstream adapters: `types.ts` (`ProviderAdapter` contract, `ProviderEvent`), `sse.ts` (de-frame and frame SSE), `openai.ts` (`createOpenAiAdapter` for Chat-Completions upstreams), `anthropic.ts` (Messages envelope), `responses.ts` ([OI] Responses API), `registry.ts` (the six providers plus selection), `gateway.ts` (upstream call, SSE translation, billing, trace, serving gate and failover), `settings.ts` (DB-first config with env fallback: `loadProviderSettings` for pages, `resolveConfig` for the gateway, `maskCredential`), `billing.ts` (`resolvePrice`, `costMicros`), `concurrency.ts` (in-process per-provider limiter), `oauth.ts` (CodeBuddy device flow: `startDeviceFlow`, `pollDeviceFlow`) |
 | `tests/` | `*.test.mts` unit suites (adapters, billing, concurrency, keys, SSE); `integration/*.test.mts` needs `DATABASE_URL` |
-| `scripts/` | `db-dump.sh`, `db-restore.sh` behind `npm run db:dump` / `db:restore` |
-| `docs/screenshots/` | 85 full-page captures (17 routes x 5 themes) plus the index README |
-| `drizzle/` | Generated SQL migrations (`0000_sharp_shockwave.sql` … `0004_jazzy_marvel_boy.sql`) plus `meta/` |
+| `scripts/` | `db-dump.sh`, `db-restore.sh`, `db-reseal.ts` behind `npm run db:dump` / `db:restore` / `db:reseal` |
+| `docs/screenshots/` | 95 full-page captures (19 page routes x 5 themes, 1440x900, captured 2026-11-28 from `npm start` while signed in) plus the index README |
+| `drizzle/` | Generated SQL migrations (`0000_sharp_shockwave.sql` … `0009_red_lyja.sql`) plus `meta/` |
 | `drizzle.config.ts` | drizzle-kit config; reads `DATABASE_URL` |
 | `public/` | Published static files: `AGENTS.md` (served at `/AGENTS.md`), `llms.txt` (served at `/llms.txt`), `deposit-qr.svg`. The `AGENTS.md` here is the agent brief for visitors, not this internal contract |
 
@@ -112,13 +116,12 @@ branch inside the route: the route sees only `ProviderAdapter`.
 
 ## 5. Routes
 
-`app/sitemap.ts` declares 17 public routes. The build renders 25 routes: those 17, `/providers`
-(dynamic console route, outside the sitemap), the five metadata routes (`sitemap.xml`, `robots.txt`,
-`icon.svg`, `opengraph-image`, `twitter-image`), `/_not-found` (deliberately outside the sitemap),
-and the gateway API route. Twelve routes read Postgres server-side — `/`, `/auth`, `/combos`,
-`/dashboard`, `/keys`, `/logs`, `/models`, `/playground`, `/providers`, `/publisher`, `/status`,
-`/wallet`; eleven of them are `force-dynamic` sitemap routes, `/providers` is dynamic without being
-in the sitemap, and the other six sitemap routes are static.
+`app/sitemap.ts` declares 18 public routes. The build renders 25 routes: those 18, the five metadata
+routes (`sitemap.xml`, `robots.txt`, `icon.svg`, `opengraph-image`, `twitter-image`), `/_not-found`
+(deliberately outside the sitemap), and the gateway API route. Twelve routes read Postgres
+server-side — `/`, `/auth`, `/combos`, `/dashboard`, `/keys`, `/logs`, `/models`, `/playground`,
+`/providers`, `/publisher`, `/status`, `/wallet`; all twelve are `force-dynamic` sitemap routes, and
+the other six sitemap routes are static. `proxy.ts` is not a route.
 
 | Route | Shell | What it is |
 |---|---|---|
@@ -128,12 +131,12 @@ in the sitemap, and the other six sitemap routes are static.
 | `/playground` | console | Arena: single, side-by-side and combo modes with simulated streaming |
 | `/combos` | console (via `CombosStudio`) | Studio: fallback chain editor, blended rate, routing and caching policy. Reads `getConsoleData()`; `saveCombo` writes `combos` and `combo_steps` in one transaction |
 | `/keys` | console | API keys: create (one-time secret), rotate (local), revoke, spend caps, rate limits. Reads `getConsoleData()`; `createKey` and `revokeKey` write `api_keys` |
-| `/providers` | console | Upstream config: tab per adapter with `missing` chip, settings form (base URL, enabled, ask %, max concurrency), account panel (add, bulk paste JSON, enable/disable/delete), per-model serving and ask table. Reads the gateway tables via `loadProviderSettings()` and `getConsoleData()` server-side; its six server actions write the three gateway tables |
+| `/providers` | console | Upstream config: tab per adapter with `missing` chip, settings form (base URL, enabled, ask %, max concurrency), account panel (add, bulk paste JSON, enable/disable/delete), per-model serving and ask table. Reads the gateway tables via `loadProviderSettings()` and `getConsoleData()` server-side; its server actions write the three gateway tables |
 | `/logs` | console | Request traces: filters, CSV export, timing waterfall, settlement breakdown. Reads `getConsoleData()` server-side |
 | `/wallet` | console (via `WalletView`) | Credits wallet: amount and rail selection, token yield, deposit simulation, ledger. Reads `getConsoleData()` server-side; `recordDeposit` writes a `ledger_entries` row |
 | `/api/v1/chat/completions` | API | The API write path: resolves a combo or model, bills at `resolvePrice` (ask when set, else pool), inserts a `traces` row, adds to `api_keys.spend_micros` and credits the provider's earnings in one transaction; streams SSE when `stream: true`. Enforces the serving gate (503), per-provider concurrency (429), and one failover attempt on a combo's second step. Keys are verified by SHA-256 hash against `api_keys.key_hash`; `GET` lists the adapters |
 | `/publisher` | console (via `PublisherView`) | Publisher console: earnings, payout settings, capacity nodes. Reads `getConsoleData()`; `setNodeActive` writes the node's pause state |
-| `/auth` | standalone (logo + `ThemeSwitcher`) | Split sign in / sign up with validated form and simulated OAuth |
+| `/auth` | standalone (logo + `ThemeSwitcher`) | Split sign in / sign up backed by `console_users`: scrypt hashes, an HMAC session cookie, `next` redirect. OAuth buttons are labelled as unwired. Unmatched by the proxy so it stays reachable |
 | `/docs` | site header/footer | Docs: quickstart, three API surfaces, coding agent setup, live code panel |
 | `/status` | site header/footer | Edge topology, 90-day uptime, pool health, zero-retention attestation. Reads `getConsoleData()` server-side |
 | `/about` | site header/footer | Product definition, routing mechanics, publisher model, retention stance |
@@ -188,15 +191,19 @@ Non-negotiable. Each one is enforced by `THEME_SPEC.md`, `CONSOLE_SPEC.md`, or `
   `<PREFIX>_API_KEY`. `loadProviderSettings()` in `lib/providers/settings.ts` is page-safe and
   returns masked credentials only; `resolveConfig(adapter)` is gateway-only and returns the real
   key. A credential never leaves the server unmasked — not in a prop, not in a page payload.
-- **Every write path validates its own input.** Server actions are unauthenticated POSTs: there is
-  no session or middleware in front of them, so each action checks the ids, enums and numbers it
-  receives and derives what it can server-side. Never trust a hidden field to carry authority.
+- **Every write action calls `requireSession()` first, then validates its own input.** `proxy.ts`
+  gates the console pages, but the actions must not depend on it: each one starts with
+  `await requireSession()` (which throws, never silently no-ops) and then checks the ids, enums and
+  numbers it receives and derives what it can server-side. Never trust a hidden field to carry
+  authority.
 - **Money is billed from `resolvePrice`.** The gateway prices a request through
   `lib/providers/billing.ts` — ask when one is set, pool otherwise — and never multiplies a raw
   pool rate by hand. The trace's `ask_pct` must match the price actually charged.
 - **A credential is sealed when `CORTEXGATE_SECRET` is set.** Write it through `seal()` from
   `lib/crypto.ts` and read it through `open()`; the sealed `enc:v1:` form is what goes to Postgres.
-  Unset, the value passes through unchanged — never a reason to store a real key.
+  Unset, the value passes through unchanged — never a reason to store a real key. Rotating the secret
+  means `CORTEXGATE_SECRET_OLD=<current> CORTEXGATE_SECRET=<new> npm run db:reseal`; it is one
+  transaction, so a wrong old secret writes nothing.
 - **No scroll-reveal effects, no entrance animations, no glow.** One cinematic moment (the hero);
   theme switches transition colour only, and `prefers-reduced-motion` removes it.
 
@@ -269,3 +276,13 @@ both work"; all five themes work.
 Findings for future agents go in markdown files in this folder. There is no knowledge graph, no
 Neo4j, no MCP memory server, and Docker is not part of this workflow. Do not write to, query, or
 reference any such system.
+
+<!-- BEGIN:nextjs-agent-rules -->
+
+## This is NOT the Next.js you know
+
+This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
+
+This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
+
+<!-- END:nextjs-agent-rules -->

@@ -11,6 +11,9 @@ streams SSE.
 Markdown in this directory is the source of truth. `THEME_SPEC.md` is authoritative for tokens,
 `CONSOLE_SPEC.md` for the console shell, `README.md` for routes and structure.
 
+Counts in a dated entry describe the build of that day; later entries supersede earlier figures. The
+current build renders 25 routes (12 prerendered, 13 dynamic), 18 of them in the sitemap.
+
 ## 2026-11-27
 
 ### Build
@@ -21,8 +24,9 @@ with the 3D hero ported from
 `/Users/macbook/Downloads/cortexgate_anti_slop_3d_multi_llm_exchange (1).html`.
 
 Delivered on Next.js 16.4.6 App Router, React 19.3.1, three.js 0.187.0, TypeScript 5.9, CSS
-Modules. The production build prerenders 23 routes: 17 sitemap pages, 5 metadata routes
-(`sitemap.xml`, `robots.txt`, `icon.svg`, `opengraph-image`, `twitter-image`), and `/_not-found`.
+Modules. The production build prerendered 23 routes on that date: 17 sitemap pages, 5 metadata
+routes (`sitemap.xml`, `robots.txt`, `icon.svg`, `opengraph-image`, `twitter-image`), and
+`/_not-found`. The build renders 25 today — see the 2026-11-28 console-auth entry.
 
 Pages:
 
@@ -315,12 +319,14 @@ Two inconsistencies the wiring exposed, both fixed rather than documented:
   models' names.
 
 Verification: `npm run typecheck` clean; `next build` exit 0 with 23 routes, 11 `ƒ (Dynamic)` and 12
-prerendered; all 17 sitemap routes returned 200 against the local cluster. Rendering parity checked
-by diffing the visible text of `/`, `/auth`, `/combos`, `/keys`, `/models` and `/playground` between
-`DATABASE_URL` set and unset — byte-identical, which is expected because the database is seeded from
-those fixtures. That the pages actually read the database was proved separately: setting
-`pops.p99_ms` to 9.9 and raising the ledger head by one dollar made `/keys` render an edge chip of
-`9.9` and a sidebar balance of `$49.72` while `/wallet` agreed; re-seeding restored 3.6 and 48.72.
+prerendered; all 17 sitemap routes returned 200 against the local cluster. (Today's build renders
+25: 13 `ƒ`, 12 prerendered, 18 sitemap routes — see the 2026-11-28 console-auth entry.) Rendering
+parity checked by diffing the visible text of `/`, `/auth`, `/combos`, `/keys`, `/models` and
+`/playground` between `DATABASE_URL` set and unset — byte-identical, which is expected because the
+database is seeded from those fixtures. That the pages actually read the database was proved
+separately: setting `pops.p99_ms` to 9.9 and raising the ledger head by one dollar made `/keys`
+render an edge chip of `9.9` and a sidebar balance of `$49.72` while `/wallet` agreed; re-seeding
+restored 3.6 and 48.72.
 An empty migrated database was also served: all eleven data routes returned 200 with no `NaN`,
 `Infinity` or `[object Object]` in the visible text, each showing its own empty state.
 
@@ -547,8 +553,9 @@ seeded `cline` provider at a `node:http` mock, asserting the SSE frame sequence,
 `cost_micros = 129` at ask 80%, the key's spend delta, the `Bearer` credential taken from the sealed
 row, and the 401/404 paths. It restores the `cline` row and deletes its fixtures afterwards.
 
-**Screenshots.** `docs/screenshots/` now holds 85 committed full-page captures (17 routes × 5
-themes) and a README indexing them, replacing the earlier `/tmp/ship` set that was never kept.
+**Screenshots.** `docs/screenshots/` holds 85 committed full-page captures (17 routes × 5
+themes) and a README indexing them, replacing the earlier `/tmp/ship` set that was never kept. The set
+was regenerated at 95 on 2026-11-28 — see that entry.
 
 Verified live against the local cluster and a mock upstream: 429 on saturation (two concurrent, the
 third rejected), the serving gate returning 503 with no trace row, failover to `openai/gpt-5` at ask
@@ -594,6 +601,62 @@ was never reproduced. Both suites now delete their fixture ids in `before`, and 
 refuses to re-adopt a `127.0.0.1` base URL left behind by a crashed run, so the failure cannot
 carry into the next run either way.
 
+## 2026-11-28 — screenshots regenerated for 19 page routes
+
+The committed set was stale: 85 captures of the 17 page routes the build rendered before `/providers`
+existed, and all of them from before the console was login-gated. It now holds 95 — 19 page routes
+across the same five themes — so `/providers` and `/_not-found` are covered and the console pages show
+their real forms rather than an auth redirect.
+
+Nineteen is every route the build renders as HTML (the 18 sitemap pages plus `/_not-found`). The six
+non-page routes are not captured and cannot be: `/api/v1/chat/completions` and the five metadata
+routes (`sitemap.xml`, `robots.txt`, `icon.svg`, `opengraph-image`, `twitter-image`).
+
+Captured from `npm start` on the production build at 1440x900, signed in as the demo operator, with
+`cortexgate_theme` seeded through an init script before each navigation so the page paints its theme
+on the first frame instead of after hydration. Verified: 95 files, all 1440x900, 95 distinct hashes,
+and the sampled page background matches each theme's canvas (daylight `#F6F7F9`, archival `#F3EFE6`,
+graphite `#0D0F12`, quant `#100F0D`, sovereign `#0B1210`).
+
+Two capture paths were wrong before this and are worth recording. `page.screenshot({ path })` inside
+`tab.run` wrote files but captured the previous navigation's frame — the dashboard capture showed the
+landing page — so the captures are taken through the tab's own screenshot helper and copied to disk.
+And a fixed sleep after `goto` is not enough on a dynamic route; waiting for `h1` is.
+
+## 2026-11-28 — combo policy, secret re-seal, console auth
+
+The three open items below are closed; the list keeps only what is still true.
+
+**Combo policy is persisted.** `combos` gained `sticky_cache`, `reasoning`, `price_ceiling_micros`
+and `hedge_ms` (`drizzle/0008_elite_umar.sql`, defaults backfill existing rows), so `CombosStudio`
+no longer keeps the policy in a `savedPolicies` map: the policy rides on the combo, the four hidden
+fields post with the chain, and `saveCombo` validates through `lib/combos/policy.ts` — the same
+`priceError`/`hedgeError` the grid renders. Live: set sticky off, ceiling `2.50`, hedge `1200`, Save,
+reload → `f | medium | 2500000 | 1200` in Postgres and a clean dirty marker. `db:seed` restores
+`t | medium | 1000000 | 900`.
+
+**The secret can be rotated.** `seal`/`open` take an optional passphrase (default still
+`CORTEXGATE_SECRET`, so every caller is unchanged), and `npm run db:reseal` re-encrypts every account
+from `CORTEXGATE_SECRET_OLD` to `CORTEXGATE_SECRET` in one transaction. A wrong old secret aborts and
+writes nothing; a row stored before sealing existed is sealed on the same pass and counted as
+plaintext. Verified by `tests/integration/reseal.test.mts` and by a real rotation: the CLI reported
+`resealed 2 credentials across 2 accounts (2 were plaintext)`, `/providers` rendered after a restart
+with only the new secret, and the seed restored the original rows.
+
+**The console is login-gated.** `console_users` (`drizzle/0009_red_lyja.sql`) holds scrypt hashes;
+`lib/auth.ts` signs an HMAC session cookie and is free of `next/headers` so `proxy.ts` can import it;
+`app/auth/actions.ts` is the only writer of the cookie, with `redirect` outside every `try`. The proxy
+matches the nine console routes — not `/`, `/auth`, `/docs`, `/status`, the legal pages or the gateway
+route. Every write action in `app/{combos,keys,providers,publisher,wallet}/actions.ts` also starts
+with `await requireSession()`, so the guard does not rest on the matcher. Live: all nine routes
+answered `307 → /auth?next=…`, `/` and `/status` `200`, the gateway `401` without a key; signing in as
+`demo@cortexgate.ai` / `cortexgate-demo` landed on `next`, a wrong password stayed on `/auth` with
+`No account matches that email and password.`, sign-up created a real row, and Sign out returned the
+gate.
+
+Checks: `npm run typecheck` clean, `npm run build` 25 routes plus `ƒ Proxy (Middleware)`,
+`npm test` 40, `npm run test:db` 10, `npm run test:e2e` 4.
+
 ## Open items
 
 - No real upstream credentials were ever used. All six adapters were proven against a mock that
@@ -601,15 +664,9 @@ carry into the next run either way.
   unverified.
 - The concurrency limiter counts inside one process only: N replicas each admit up to
   `maxConcurrent`.
-- There is no auth in front of the console. `/providers`, `/keys`, `/combos`, `/publisher` and
-  `/wallet` accept unauthenticated POSTs and write the same tables the gateway reads.
 - `askPct` and `maxConcurrent` are enforced per provider, but the limiter does not queue; a
   saturated provider is a 429 with `retry-after: 1`.
-- Policy values on `/combos` are still local React state: the routing and caching controls are not
-  persisted, only the chain and its steps are.
 - Fiat rails are disabled. The deposit form records a ledger entry; it charges nothing.
-- Rotating `CORTEXGATE_SECRET` makes every sealed `gateway_provider_accounts.credential` unreadable,
-  and there is no re-seal path.
 - The local cluster lives in `.pgdata/` and is unbacked unless `npm run db:dump` is run; losing that
   directory means re-running `db:migrate && db:seed`.
 - Token refresh is CodeBuddy-shaped only (`X-Refresh-Token` + `X-Auth-Refresh-Source`). A second

@@ -1,6 +1,15 @@
 # Screenshots
 
-Full-page captures of every route in five themes, at desktop width.
+Full-page captures of every page route in five themes, at 1440x900 desktop width.
+
+Nineteen page routes are captured, which is every route the build renders as HTML: the 18 sitemap
+pages plus `/_not-found`. The six non-page routes (`/api/v1/chat/completions` and the five metadata
+routes `sitemap.xml`, `robots.txt`, `icon.svg`, `opengraph-image`, `twitter-image`) have no page to
+capture.
+
+Captured from `npm start` against the local cluster while signed in as the demo operator, so the
+console pages render their real forms rather than a redirect. The `12-auth` captures are taken on
+`/auth`, which the proxy does not gate.
 
 ## Themes
 
@@ -29,6 +38,8 @@ Full-page captures of every route in five themes, at desktop width.
 - `15-terms` → `/terms`
 - `16-privacy` → `/privacy`
 - `17-refund` → `/refund-policy`
+- `18-providers` → `/providers`
+- `19-not-found` → `/a-path-that-does-not-exist`
 
 ## Files
 
@@ -49,6 +60,8 @@ Full-page captures of every route in five themes, at desktop width.
 - `archival_15-terms.png`
 - `archival_16-privacy.png`
 - `archival_17-refund.png`
+- `archival_18-providers.png`
+- `archival_19-not-found.png`
 - `daylight_01-home.png`
 - `daylight_02-dashboard.png`
 - `daylight_03-models.png`
@@ -66,6 +79,8 @@ Full-page captures of every route in five themes, at desktop width.
 - `daylight_15-terms.png`
 - `daylight_16-privacy.png`
 - `daylight_17-refund.png`
+- `daylight_18-providers.png`
+- `daylight_19-not-found.png`
 - `graphite_01-home.png`
 - `graphite_02-dashboard.png`
 - `graphite_03-models.png`
@@ -83,6 +98,8 @@ Full-page captures of every route in five themes, at desktop width.
 - `graphite_15-terms.png`
 - `graphite_16-privacy.png`
 - `graphite_17-refund.png`
+- `graphite_18-providers.png`
+- `graphite_19-not-found.png`
 - `quant_01-home.png`
 - `quant_02-dashboard.png`
 - `quant_03-models.png`
@@ -100,6 +117,8 @@ Full-page captures of every route in five themes, at desktop width.
 - `quant_15-terms.png`
 - `quant_16-privacy.png`
 - `quant_17-refund.png`
+- `quant_18-providers.png`
+- `quant_19-not-found.png`
 - `sovereign_01-home.png`
 - `sovereign_02-dashboard.png`
 - `sovereign_03-models.png`
@@ -117,3 +136,5 @@ Full-page captures of every route in five themes, at desktop width.
 - `sovereign_15-terms.png`
 - `sovereign_16-privacy.png`
 - `sovereign_17-refund.png`
+- `sovereign_18-providers.png`
+- `sovereign_19-not-found.png`
