@@ -582,6 +582,18 @@ usage frame, `[DONE]`), `cost_micros = 129` from 10 in / 41 out at ask 80% on li
 spend delta, `Bearer e2e-cline-token` from the sealed row rather than an env var, and the 401/404
 paths. It redirects the seeded `cline` row at the mock and restores every column afterwards.
 
+**Verified.** `npm run typecheck` clean, `npm run build` exit 0 with 25 routes, `npm test` 29
+passing, `npm run test:db` 7 passing, `npm run test:e2e` 4 passing. `/providers` checked in a real
+browser: the accounts table gained the `Expires` header, both seeded rows read `no expiry`, and a
+throwaway account with a past `expires_at` rendered `2026-11-28 05:10` before being deleted. The
+database was inspected after every suite ran — 2 seeded accounts, 10 keys, 160 traces, and both
+`cline` and `deepaicode` back at `base_url = ''`, `ask_pct = 88`, so no fixture survived a run.
+
+One `test:db` run failed before the fixture guards went in; 29 later runs were clean and the cause
+was never reproduced. Both suites now delete their fixture ids in `before`, and the E2E restore
+refuses to re-adopt a `127.0.0.1` base URL left behind by a crashed run, so the failure cannot
+carry into the next run either way.
+
 ## Open items
 
 - No real upstream credentials were ever used. All six adapters were proven against a mock that
