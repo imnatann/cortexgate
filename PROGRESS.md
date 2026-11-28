@@ -407,6 +407,30 @@ Verified against a local mock upstream speaking all six real protocols: text, re
 body, and the existing 401/402/403/404/400/503 paths still answer correctly. No real upstream
 credential was used.
 
+### Provider configuration surface
+
+The gateway had no UI: `/status` listed the seeded *upstream pools* (Anthropic, Cohere, …), which is
+a different concept from the six gateway *adapters*. An operator could only learn what was reachable
+by curling the API.
+
+`/status` now carries a **Gateway upstreams** section: one card per adapter with its id, protocol,
+and a `configured` / `no key` chip, plus the two env var names it needs when unconfigured. It is
+server-rendered from the registry — no client JS, nothing to hydrate — and reads `isConfigured()`,
+the same function the gateway uses to decide whether it can forward.
+
+`envPrefix` moved onto the `ProviderAdapter` contract rather than being duplicated as a lookup table
+in the page: one source of truth for the env var names, which the 503 body and the docs also quote.
+
+Deliberately read-only. Adapter credentials live in the environment and are read on every request,
+so a form cannot write them; making them editable means a table and a decision about secret storage,
+and this build has neither. The section states that instead of offering a control that would not
+work.
+
+Verified: with no env, `/status` renders "0 of 6 adapters hold credentials" and six `no key` chips;
+with `CLINE_*` and `CODEX_*` set, "2 of 6" and exactly those two chips flip to `configured`, matching
+`GET /api/v1/chat/completions`. Env var names render without stray whitespace. `npm run typecheck`
+clean, `next build` exit 0 with 24 routes.
+
 ## Open items
 
 - No real upstream credentials were ever used. All six adapters were proven against a mock speaking

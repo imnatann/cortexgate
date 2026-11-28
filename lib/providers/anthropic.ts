@@ -53,6 +53,7 @@ export function createAnthropicAdapter(options: {
   return {
     id: options.id,
     label: options.label,
+    envPrefix: options.envPrefix,
     protocol: "anthropic",
     config: () => readConfig(options.envPrefix),
 

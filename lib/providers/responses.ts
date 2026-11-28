@@ -45,6 +45,7 @@ export function createResponsesAdapter(options: {
   return {
     id: options.id,
     label: options.label,
+    envPrefix: options.envPrefix,
     protocol: "responses",
     config: () => {
       const config = readConfig(options.envPrefix);

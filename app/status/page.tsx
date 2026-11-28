@@ -8,6 +8,7 @@ import UptimeGrid from "@/components/status/UptimeGrid";
 import WhitepaperNotice from "@/components/status/WhitepaperNotice";
 import { statusHeadline } from "@/lib/data";
 import { getConsoleData } from "@/lib/db/queries";
+import { isConfigured, PROVIDERS } from "@/lib/providers/registry";
 import { ms, pct } from "@/lib/format";
 import styles from "./status.module.css";
 
@@ -75,6 +76,7 @@ export default async function StatusPage() {
   const data = await getConsoleData();
   const providers = data.providers;
   const totalPoolNodes = providers.reduce((sum, provider) => sum + provider.poolNodes, 0);
+  const configuredUpstreams = PROVIDERS.filter(isConfigured).length;
 
   return (
     <>
@@ -254,6 +256,58 @@ export default async function StatusPage() {
               Failover is the share of requests rerouted to a second machine after a rate limit
               or timeout. A degraded fleet keeps serving while the edge shifts weight.
             </p>
+          </section>
+
+          <section className={styles.section} aria-labelledby="upstreams-title">
+            <div className="section-head">
+              <div>
+                <span className="eyebrow">Gateway upstreams</span>
+                <h2 id="upstreams-title" className={styles.sectionTitle}>
+                  {configuredUpstreams} of {PROVIDERS.length} adapters hold credentials
+                </h2>
+              </div>
+              <p className={styles.sectionNote}>
+                Adapter configuration is read from the environment on every request, so this list
+                describes the running process. An upstream without credentials answers nothing —
+                the gateway replies from its simulated body instead of forwarding.
+              </p>
+            </div>
+
+            <div className={styles.providerGrid}>
+              {PROVIDERS.map((adapter) => {
+                const configured = isConfigured(adapter);
+                return (
+                  <article className={styles.providerCard} key={adapter.id}>
+                    <div className={styles.providerHead}>
+                      <h3 className={styles.providerName}>{adapter.label}</h3>
+                      <span
+                        className={styles.providerStatus}
+                        data-state={configured ? "operational" : "degraded"}
+                      >
+                        <span
+                          className={configured ? "dot" : "status-dot"}
+                          aria-hidden="true"
+                        />
+                        {configured ? "configured" : "no key"}
+                      </span>
+                    </div>
+                    <p className={styles.upstreamMeta}>
+                      <span className="mono">{adapter.id}</span> · {adapter.protocol}
+                    </p>
+                    <p className={styles.upstreamMeta}>
+                      {configured ? (
+                        "Reachable. Pin it with x-cortexgate-provider."
+                      ) : (
+                        <>
+                          Set <span className="mono">{adapter.envPrefix}_BASE_URL</span> and{" "}
+                          <span className="mono">{adapter.envPrefix}_API_KEY</span>.
+                        </>
+                      )}
+                    </p>
+                  </article>
+                );
+              })}
+            </div>
           </section>
 
           <section id="guardrails" className={styles.section} aria-labelledby="retention-title">

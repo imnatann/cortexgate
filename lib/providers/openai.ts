@@ -131,6 +131,7 @@ export function createOpenAiAdapter(options: OpenAiCompatOptions): ProviderAdapt
   return {
     id: options.id,
     label: options.label,
+    envPrefix: options.envPrefix,
     protocol: "openai",
     config: () => readConfig(options.envPrefix, options.staticHeaders),
     buildRequest(model, request, config) {

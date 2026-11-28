@@ -41,6 +41,8 @@ export interface ProviderAdapter {
   id: string;
   /** Shown on /status and in the 503 body when a request needs an unconfigured upstream. */
   label: string;
+  /** Env prefix, e.g. `CODEBUDDY` for `CODEBUDDY_BASE_URL` and `CODEBUDDY_API_KEY`. */
+  envPrefix: string;
   /** Upstream protocol family, so operators can see at a glance which translator runs. */
   protocol: "openai" | "anthropic" | "responses" | "bespoke";
   /** Read from env on every call so a restart is not needed to change credentials. */

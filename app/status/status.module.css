@@ -665,3 +665,10 @@
     transition: none;
   }
 }
+
+.upstreamMeta {
+  margin: 0;
+  color: var(--fg-muted);
+  font-size: 12px;
+  line-height: 1.6;
+}

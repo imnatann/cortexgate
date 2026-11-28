@@ -105,8 +105,14 @@ lists the providers. Nothing else in the app knows an upstream's URL, headers or
 | `codex` | `responses` | `CODEX` | Speaks only the Responses API — `wire_api = "chat"` is rejected upstream. Sends `openai-beta`, and `CODEX_ACCOUNT_ID` adds `chatgpt-account-id` when set |
 | `claude` | `anthropic` | `CLAUDE` | Messages envelope: `system` is a top-level field and `max_tokens` is required (defaults to 1024 here) |
 
-`GET /api/v1/chat/completions` returns the same list with `configured: true/false`, so an operator
-can see which upstreams have credentials without reading env.
+`GET /api/v1/chat/completions` returns the same list with `configured: true/false`, and `/status`
+renders it as a **Gateway upstreams** section: one card per adapter, its protocol, and — when it has
+no credentials — the two env var names it needs. Both read `isConfigured()` from the same registry,
+so the page, the endpoint and the gateway cannot disagree about what is reachable.
+
+That section is read-only by design. Credentials live in the environment and are read per request,
+so a browser cannot change them; an editable provider form would need a table plus a decision about
+where the secret is stored, and neither exists.
 
 ### Adding a provider
 
