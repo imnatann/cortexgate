@@ -204,6 +204,9 @@ export const gatewayAccounts = pgTable("gateway_provider_accounts", {
   label: text("label").notNull(),
   // Plaintext; never returned to the client, masked in the UI.
   credential: text("credential").notNull(),
+  // Only OAuth accounts carry these; a pasted token has neither and never refreshes.
+  refreshToken: text("refresh_token"),
+  expiresAt: timestamp("expires_at", { withTimezone: true }),
   status: text("status").$type<"enabled" | "disabled" | "invalid">().notNull(),
   plan: text("plan").notNull(),
   usageNote: text("usage_note").notNull(),

@@ -15,7 +15,8 @@
     "db:dump": "bash scripts/db-dump.sh",
     "db:restore": "bash scripts/db-restore.sh",
     "test": "node --import tsx --test tests/*.test.mts",
-    "test:db": "node --env-file-if-exists=.env --import tsx --test tests/integration/*.test.mts"
+    "test:db": "node --env-file-if-exists=.env --import tsx --test tests/integration/*.test.mts",
+    "test:e2e": "node --env-file-if-exists=.env --import tsx --test tests/e2e/*.test.mts"
   },
   "dependencies": {
     "drizzle-orm": "^0.45.4",

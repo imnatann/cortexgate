@@ -21,6 +21,7 @@ interface AuthBody {
   authUrl?: unknown;
   accessToken?: unknown;
   refreshToken?: unknown;
+  expiresAt?: unknown;
   expiresIn?: unknown;
   data?: unknown;
 }
@@ -28,6 +29,20 @@ interface AuthBody {
 /** The upstream wraps its payload in `data`; the acceptance contract is flat. */
 function payloadOf(body: AuthBody): AuthBody {
   return body.data && typeof body.data === "object" ? (body.data as AuthBody) : body;
+}
+
+/** Epoch ms from `expiresAt` (s or ms) or `expiresIn` (s); null when the body carries neither. */
+export function expiryFrom(body: unknown, now: number = Date.now()): number | null {
+  const payload = payloadOf((body ?? {}) as AuthBody);
+  const { expiresAt, expiresIn } = payload;
+  if (typeof expiresAt === "number" && Number.isFinite(expiresAt)) {
+    // Seconds and milliseconds are both in the wild and differ by orders of magnitude.
+    return Math.round(expiresAt < 1e11 ? expiresAt * 1000 : expiresAt);
+  }
+  if (typeof expiresIn === "number" && Number.isFinite(expiresIn)) {
+    return now + Math.round(expiresIn * 1000);
+  }
+  return null;
 }
 
 export async function startDeviceFlow(baseUrl: string): Promise<DeviceFlow> {
@@ -62,7 +77,7 @@ export async function startDeviceFlow(baseUrl: string): Promise<DeviceFlow> {
 export async function pollDeviceFlow(
   baseUrl: string,
   state: string,
-): Promise<{ credential: string; refreshToken: string } | null> {
+): Promise<{ credential: string; refreshToken: string; expiresAt: number | null } | null> {
   const response = await fetch(
     `${baseUrl.replace(/\/+$/, "")}/v2/plugin/auth/token?state=${encodeURIComponent(state)}`,
     { headers: NO_AUTH_HEADERS },
@@ -78,5 +93,40 @@ export async function pollDeviceFlow(
     credential: payload.accessToken,
     refreshToken:
       typeof payload.refreshToken === "string" ? payload.refreshToken : "",
+    expiresAt: expiryFrom(payload),
+  };
+}
+
+/**
+ * Trades a refresh token for a fresh access token. Called from the request path, so it throws
+ * rather than returning a sentinel: the caller decides what an unrefreshable account means.
+ */
+export async function refreshAccessToken(
+  baseUrl: string,
+  refreshToken: string,
+): Promise<{ credential: string; refreshToken: string; expiresAt: number | null }> {
+  const response = await fetch(`${baseUrl.replace(/\/+$/, "")}/v2/plugin/auth/token/refresh`, {
+    method: "POST",
+    headers: {
+      Accept: "application/json",
+      "X-Refresh-Token": refreshToken,
+      "X-Auth-Refresh-Source": "plugin",
+    },
+  });
+  if (!response.ok) {
+    throw new Error(`CodeBuddy token refresh failed: HTTP ${response.status}`);
+  }
+
+  const payload = payloadOf((await response.json()) as AuthBody);
+  if (typeof payload.accessToken !== "string" || payload.accessToken === "") {
+    throw new Error("CodeBuddy token refresh returned no access token.");
+  }
+
+  return {
+    credential: payload.accessToken,
+    // The upstream may rotate the refresh token; keeping the old one would break the next refresh.
+    refreshToken:
+      typeof payload.refreshToken === "string" ? payload.refreshToken : refreshToken,
+    expiresAt: expiryFrom(payload),
   };
 }

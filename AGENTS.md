@@ -38,12 +38,13 @@ database access in `lib/db/`, `lib/providers/settings.ts`, and the server action
 | `npm run db:seed` | Load the fixtures into all fourteen tables (needs `DATABASE_URL`) |
 | `npm run db:dump` | `pg_dump` the local cluster into `backups/cortexgate-<utc>.sql` |
 | `npm run db:restore` | Restore a dump into the cluster: `npm run db:restore -- backups/<file>.sql` (overwrites rows) |
-| `npm test` | Unit suites: adapters, billing, concurrency, keys, SSE (26 tests, no database) |
-| `npm run test:db` | Integration suites against `DATABASE_URL` (5 tests; skipped when unset) |
+| `npm test` | Unit suites: adapters, billing, concurrency, keys, refresh, SSE (29 tests, no database) |
+| `npm run test:db` | Integration suites against `DATABASE_URL` (7 tests; skipped when unset) |
+| `npm run test:e2e` | The streaming route end to end against a mock upstream (4 tests; skipped when unset) |
 
 Node 20+ required. The site runs on fixtures with no environment file; `DATABASE_URL` is needed only
-by `db:migrate`, `db:seed`, `db:dump`, `db:restore`, `test:db` and the twelve routes' server-side
-read.
+by `db:migrate`, `db:seed`, `db:dump`, `db:restore`, `test:db`, `test:e2e` and the twelve routes'
+server-side read.
 
 ## 3. Stack
 

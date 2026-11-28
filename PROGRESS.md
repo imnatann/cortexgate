@@ -524,18 +524,28 @@ no longer discards them.
 **Device flow.** `lib/providers/oauth.ts` implements CodeBuddy's documented browser sign-in:
 `POST /v2/plugin/auth/state?platform=VSCode` for a state and auth URL, then polling
 `/v2/plugin/auth/token?state=…` for the credential. `/providers` exposes it as `startConnect` and
-`finishConnect`; the state expires after ten minutes. The returned refresh token is stored, but
-nothing refreshes it.
+`finishConnect`; the state expires after ten minutes. The returned refresh token and expiry are
+stored on the account (`refresh_token`, `expires_at`), and `resolveCredential` in
+`lib/providers/settings.ts` refreshes an account within 60s of its expiry before the request is
+sent — once per request, no lock, so two concurrent requests may both refresh and both receive a
+valid token. A refresh that fails marks the account `invalid` with `last_checked = "refresh failed"`
+and still returns the stale credential, so the caller sees the upstream's own 401 rather than an
+empty key.
 
 **Backups.** `scripts/db-dump.sh` writes `backups/cortexgate-<utc>.sql` with `pg_dump --no-owner
 --no-privileges --clean --if-exists`; `scripts/db-restore.sh` replays a named dump through `psql
 -v ON_ERROR_STOP=1` and warns that it overwrites rows. `npm run db:dump` / `npm run db:restore --
 <file>`.
 
-**Tests.** `tests/` holds five unit suites on `node:test` — adapters, billing, concurrency, keys,
-SSE, 26 tests — run by `npm test` with no database. Two integration suites (5 tests) run against
-`DATABASE_URL` via `npm run test:db` and skip when it is unset: seeded key verification and
-provider config, plus the gateway's trace/key-spend transaction rolling back cleanly.
+**Tests.** `tests/` holds six unit suites on `node:test` — adapters, billing, concurrency, keys,
+refresh, SSE, 29 tests — run by `npm test` with no database. Three integration suites (7 tests) run
+against `DATABASE_URL` via `npm run test:db` and skip when it is unset: seeded key verification and
+provider config, the gateway's trace/key-spend transaction rolling back cleanly, and an expired
+account refreshed through `resolveConfig` (including the failed-refresh path). `npm run test:e2e`
+runs the streaming route in-process — it imports `POST` from the route handler and points the
+seeded `cline` provider at a `node:http` mock, asserting the SSE frame sequence, the usage frame,
+`cost_micros = 129` at ask 80%, the key's spend delta, the `Bearer` credential taken from the sealed
+row, and the 401/404 paths. It restores the `cline` row and deletes its fixtures afterwards.
 
 **Screenshots.** `docs/screenshots/` now holds 85 committed full-page captures (17 routes × 5
 themes) and a README indexing them, replacing the earlier `/tmp/ship` set that was never kept.
@@ -545,7 +555,32 @@ third rejected), the serving gate returning 503 with no trace row, failover to `
 80% with `FAILOVER` in the trace, ask billing `ask=70 micros=194`, tool calls at `index: 0` and
 `index: 1`, reasoning `4` tokens recorded, a deposit chaining `48.72 + 25.00 = 73.72`, a node toggle
 persisting `active=false`, and a combo saving step 0 to `meta/llama-4-scout` with exactly three
-steps. `npm test` 26 passing, `npm run test:db` 5 passing.
+steps. `npm test` 29 passing, `npm run test:db` 7 passing, `npm run test:e2e` 4 passing.
+
+### Streaming route tests and token refresh
+
+Two gaps closed together, because the refresh path is only observable through a request that
+reaches the upstream.
+
+Migration `drizzle/0007_tiresome_elektra.sql` adds two nullable columns to
+`gateway_provider_accounts`: `refresh_token` and `expires_at`. Existing rows need no backfill —
+`null` means "pasted credential, never refreshes", which is the correct reading for every row the
+seed and the paste form create. `finishConnect` now stores both from the device flow;
+`addAccount` and `bulkAddAccounts` write `null` for both.
+
+`expiryFrom` in `lib/providers/oauth.ts` reads an expiry off an auth body without HTTP: `expiresAt`
+below `1e11` is seconds and at or above is milliseconds, `expiresIn` is a relative lifetime, and a
+body carrying neither yields `null`. `refreshAccessToken` posts `X-Refresh-Token` and
+`X-Auth-Refresh-Source: plugin` to `/v2/plugin/auth/token/refresh` and keeps a rotated refresh
+token. `resolveCredential` in `lib/providers/settings.ts` refreshes an enabled account whose
+`expires_at` is within 60 seconds of now, persists the new credential and expiry, and on failure
+marks the account `invalid` while returning the stale credential.
+
+`npm run test:e2e` drives `POST` from `app/api/v1/chat/completions/route.ts` in-process against a
+`node:http` mock: the frame sequence (`role` opener, text deltas, `finish_reason`, the empty-`choices`
+usage frame, `[DONE]`), `cost_micros = 129` from 10 in / 41 out at ask 80% on list 3/15, the key's
+spend delta, `Bearer e2e-cline-token` from the sealed row rather than an env var, and the 401/404
+paths. It redirects the seeded `cline` row at the mock and restores every column afterwards.
 
 ## Open items
 
@@ -561,11 +596,9 @@ steps. `npm test` 26 passing, `npm run test:db` 5 passing.
 - Policy values on `/combos` are still local React state: the routing and caching controls are not
   persisted, only the chain and its steps are.
 - Fiat rails are disabled. The deposit form records a ledger entry; it charges nothing.
-- Token refresh is not implemented. The device flow stores the credential and any returned refresh
-  token, but an expired credential surfaces only as a failed upstream call.
 - Rotating `CORTEXGATE_SECRET` makes every sealed `gateway_provider_accounts.credential` unreadable,
   and there is no re-seal path.
 - The local cluster lives in `.pgdata/` and is unbacked unless `npm run db:dump` is run; losing that
   directory means re-running `db:migrate && db:seed`.
-- No test covers the streaming route end to end: `npm run test:db` checks the gateway's trace and
-  spend transaction, not an HTTP request through the SSE handler.
+- Token refresh is CodeBuddy-shaped only (`X-Refresh-Token` + `X-Auth-Refresh-Source`). A second
+  upstream with a different refresh protocol needs a per-protocol branch in `resolveCredential`.

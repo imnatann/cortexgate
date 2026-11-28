@@ -454,17 +454,22 @@ says "Daylight and Graphite" where all five themes work.
 
 ## Testing
 
-Two suites, both on the built-in `node:test` runner:
+Three suites, all on the built-in `node:test` runner:
 
 ```bash
-npm test        # five unit suites, 26 tests: adapters, billing, concurrency, keys, SSE
-npm run test:db # two integration suites, 5 tests, against DATABASE_URL; skipped when unset
+npm test        # six unit suites, 29 tests: adapters, billing, concurrency, keys, refresh, SSE
+npm run test:db # three integration suites, 7 tests, against DATABASE_URL; skipped when unset
+npm run test:e2e # the streaming route in-process against a mock upstream, 4 tests
 ```
 
 `npm test` needs no database: it covers ask-price resolution and cost arithmetic, the in-process
-limiter, the adapter translators, SSE framing, and key hashing. `npm run test:db` exercises the real
-schema through `pg` — seeded key verification, provider settings and config resolution, and the
-gateway's trace/key-spend transaction rolling back cleanly — and skips every test when
+limiter, the adapter translators, SSE framing, key hashing, and token-expiry parsing plus the
+refresh call against a stub upstream. `npm run test:db` exercises the real schema through `pg` —
+seeded key verification, provider settings and config resolution, the gateway's trace/key-spend
+transaction rolling back cleanly, and an expired account being refreshed through `resolveConfig`.
+`npm run test:e2e` imports `POST` from the route handler and drives it with a real `Request`: a
+local `node:http` server plays the upstream, so key verification, provider resolution, the SSE
+translation, the trace row and the key charge all run in one process. All three skip when
 `DATABASE_URL` is absent.
 
 ## Verification
@@ -473,8 +478,9 @@ gateway's trace/key-spend transaction rolling back cleanly — and skips every t
 |---|---|---|
 | `npm run typecheck` | exit 0, no errors | 0 |
 | `npm run build` | exit 0, 25 routes (12 static, 13 dynamic) | 0, 25 routes |
-| `npm test` | 26 tests pass | 26 |
-| `npm run test:db` | 5 tests pass against the local cluster | 5 |
+| `npm test` | 29 tests pass | 29 |
+| `npm run test:db` | 7 tests pass against the local cluster | 7 |
+| `npm run test:e2e` | 4 route tests pass | 4 |
 | Browser sweep | 5 themes x 17 pages x 4 viewports: no overflow, one `h1`, no leaked radius, no console errors | 340 cells, 0 findings |
 | Route smoke | every page and metadata route responds 200, unknown path 404 | pass |
 

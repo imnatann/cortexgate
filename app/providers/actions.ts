@@ -69,6 +69,9 @@ function accountRow(providerId: string, label: string, credential: string) {
     providerId,
     label,
     credential,
+    // A pasted token has no expiry and no refresh token: it never refreshes.
+    refreshToken: null,
+    expiresAt: null,
     status: "enabled" as const,
     plan: "Manual",
     usageNote: "not synced yet",
@@ -280,6 +283,8 @@ export async function finishConnect(formData: FormData): Promise<string> {
       providerId,
       label: "Connected account",
       credential: seal(result.credential),
+      refreshToken: result.refreshToken === "" ? null : seal(result.refreshToken),
+      expiresAt: result.expiresAt === null ? null : new Date(result.expiresAt),
       status: "enabled",
       plan: "OAuth",
       usageNote: "not synced yet",

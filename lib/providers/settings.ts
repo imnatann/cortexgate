@@ -1,11 +1,12 @@
 import { asc, eq } from "drizzle-orm";
-import { open } from "@/lib/crypto";
+import { open, seal } from "@/lib/crypto";
 import { getDb } from "@/lib/db/queries";
 import {
   gatewayAccounts,
   gatewayProviderModels,
   gatewayProviders,
 } from "@/lib/db/schema";
+import { refreshAccessToken } from "./oauth";
 import { PROVIDERS } from "./registry";
 import type { ProviderAdapter, ProviderConfig } from "./types";
 
@@ -27,6 +28,8 @@ export interface AccountView {
   earnings: number;
   lastChecked: string;
   createdAt: string;
+  /** ISO timestamp, or null for a pasted credential that has no expiry to report. */
+  expiresAt: string | null;
 }
 
 export interface ModelView {
@@ -83,6 +86,7 @@ const EMPTY_ACCOUNT: AccountView = {
   earnings: 0,
   lastChecked: "",
   createdAt: "",
+  expiresAt: null,
 };
 
 function toAccountView(row: typeof gatewayAccounts.$inferSelect): AccountView {
@@ -96,6 +100,7 @@ function toAccountView(row: typeof gatewayAccounts.$inferSelect): AccountView {
     earnings: row.earningsMicros / 1_000_000,
     lastChecked: row.lastChecked,
     createdAt: row.createdAt,
+    expiresAt: row.expiresAt ? row.expiresAt.toISOString() : null,
   };
 }
 
@@ -189,6 +194,52 @@ export async function loadProviderSettings(): Promise<ProviderSettings[]> {
   });
 }
 
+/** Refresh this far ahead of expiry, so a token does not expire mid-request. */
+const REFRESH_SKEW_MS = 60_000;
+
+/**
+ * The credential a request must send. An account with an expiry and a refresh token is refreshed
+ * here, once per request; every other account is returned as stored. A failed refresh marks the
+ * account invalid and still returns the stale credential, so the upstream's own 401 is what the
+ * caller sees instead of an empty key.
+ */
+async function resolveCredential(
+  baseUrl: string,
+  account: typeof gatewayAccounts.$inferSelect | undefined,
+  envKey: string,
+): Promise<string> {
+  if (!account) return envKey;
+
+  const stored = open(account.credential);
+  if (account.expiresAt === null) return stored;
+  if (account.expiresAt.getTime() - Date.now() > REFRESH_SKEW_MS) return stored;
+  // Nothing to refresh with: leave `status` alone, the token may still be valid.
+  if (account.refreshToken === null) return stored;
+
+  const db = getDb();
+  if (!db) return stored;
+
+  try {
+    const refreshed = await refreshAccessToken(baseUrl, open(account.refreshToken));
+    await db
+      .update(gatewayAccounts)
+      .set({
+        credential: seal(refreshed.credential),
+        refreshToken: refreshed.refreshToken === "" ? null : seal(refreshed.refreshToken),
+        expiresAt: refreshed.expiresAt === null ? null : new Date(refreshed.expiresAt),
+        lastChecked: "refreshed just now",
+      })
+      .where(eq(gatewayAccounts.id, account.id));
+    return refreshed.credential;
+  } catch {
+    await db
+      .update(gatewayAccounts)
+      .set({ status: "invalid", lastChecked: "refresh failed" })
+      .where(eq(gatewayAccounts.id, account.id));
+    return stored;
+  }
+}
+
 /**
  * The config an adapter needs to build a request. Separate from `loadProviderSettings` because the
  * gateway must not ship every provider's credential into a page payload.
@@ -212,11 +263,12 @@ export async function resolveConfig(
     .where(eq(gatewayAccounts.providerId, adapter.id))
     .orderBy(asc(gatewayAccounts.label), asc(gatewayAccounts.id));
   const enabledAccount = accounts.find((entry) => entry.status === "enabled");
+  const baseUrl = (row.baseUrl !== "" ? row.baseUrl : env.baseUrl).replace(/\/$/, "");
 
   return {
     config: {
-      baseUrl: (row.baseUrl !== "" ? row.baseUrl : env.baseUrl).replace(/\/$/, ""),
-      apiKey: enabledAccount ? open(enabledAccount.credential) : env.apiKey,
+      baseUrl,
+      apiKey: await resolveCredential(baseUrl, enabledAccount, env.apiKey),
       headers: env.headers,
     },
     enabled: row.enabled,

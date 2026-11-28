@@ -200,6 +200,7 @@ export default function AccountsPanel({ provider }: AccountsPanelProps) {
                   Earnings
                 </th>
                 <th scope="col">Last checked</th>
+                <th scope="col">Expires</th>
                 <th scope="col">
                   <span className="cg-visually-hidden">Actions</span>
                 </th>
@@ -220,6 +221,9 @@ export default function AccountsPanel({ provider }: AccountsPanelProps) {
                   <td className={s.noteCell}>{account.usageNote}</td>
                   <td className={s.num}>{usd(account.earnings)}</td>
                   <td className={s.monoCell}>{account.lastChecked || "—"}</td>
+                  <td className={s.monoCell}>
+                    {account.expiresAt ? account.expiresAt.slice(0, 16).replace("T", " ") : "no expiry"}
+                  </td>
                   <td>
                     <div className={s.actions}>
                       <form action={setAccountStatus}>
