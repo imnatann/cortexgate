@@ -1,6 +1,9 @@
 import { eq } from "drizzle-orm";
-import { apiKeys, comboSteps, combos, models, pops } from "@/lib/db/schema";
+import { comboSteps, combos, models, pops } from "@/lib/db/schema";
 import { getDb } from "@/lib/db/queries";
+import { verifyKey } from "@/lib/db/keys";
+import { resolvePrice } from "@/lib/providers/billing";
+import { acquire } from "@/lib/providers/concurrency";
 import { respond } from "@/lib/providers/gateway";
 import { getProvider, upstreamModel } from "@/lib/providers/registry";
 import { loadProviderSettings, resolveConfig } from "@/lib/providers/settings";
@@ -72,14 +75,12 @@ export async function POST(request: Request) {
     );
   }
 
-  // Demo boundary, not authentication: keys are seeded as display prefixes ("sk-cg-1c77...8d3b"),
-  // so any token that begins one of them is accepted. Real keys need hashing first.
+  // Keys are verified against the stored SHA-256, so a display prefix is not a credential.
   const token = (request.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "").trim();
   if (token.length < 10) {
     return fail(401, "authentication_error", "Send an API key as `Authorization: Bearer sk-cg-...`.");
   }
-  const keys = await db.select().from(apiKeys);
-  const key = keys.find((row) => row.prefix.startsWith(token));
+  const key = await verifyKey(token);
   if (!key) return fail(401, "authentication_error", "No API key matches that prefix.");
 
   let raw: RawRequest;
@@ -95,12 +96,9 @@ export async function POST(request: Request) {
   const catalog = await db.select().from(models);
   const routes = await db.select().from(combos);
   const route = routes.find((row) => row.slug === chat.model);
+  const steps = route ? await db.select().from(comboSteps).where(eq(comboSteps.comboId, route.id)) : [];
   // A combo answers from its PRIMARY step, the same step the studio labels as the entry point.
-  const primary = route
-    ? (await db.select().from(comboSteps).where(eq(comboSteps.comboId, route.id))).find(
-        (step) => step.position === 0,
-      )
-    : undefined;
+  const primary = steps.find((step) => step.position === 0);
   const modelId = route ? primary?.modelId : chat.model;
   const model = catalog.find((row) => row.id === modelId);
   if (!model) {
@@ -117,7 +115,7 @@ export async function POST(request: Request) {
     return fail(403, "permission_error", `Key \`${key.name}\` is not scoped to \`${routeName}\`.`);
   }
 
-  const settings = await loadProviderSettings();
+  const allSettings = await loadProviderSettings();
   const wanted = (
     request.headers.get("x-cortexgate-provider") ??
     process.env.CORTEXGATE_PROVIDER ??
@@ -128,12 +126,12 @@ export async function POST(request: Request) {
 
   let provider: ProviderAdapter | null = null;
   if (wanted !== "") {
-    const known = settings.find((entry) => entry.id === wanted);
+    const known = allSettings.find((entry) => entry.id === wanted);
     if (!known) {
       return fail(
         400,
         "invalid_request_error",
-        `Unknown provider \`${wanted}\`. Known: ${settings.map((entry) => entry.id).join(", ")}.`,
+        `Unknown provider \`${wanted}\`. Known: ${allSettings.map((entry) => entry.id).join(", ")}.`,
       );
     }
     // Refuse up front when the caller pinned a provider that cannot be reached, instead of silently
@@ -150,16 +148,28 @@ export async function POST(request: Request) {
     provider = getProvider(known.id) ?? null;
   } else {
     // Ambiguous means simulated: a request is never sent to a guessed upstream.
-    const usable = settings.filter((entry) => entry.configured);
+    const usable = allSettings.filter((entry) => entry.configured);
     provider = usable.length === 1 ? (getProvider(usable[0]!.id) ?? null) : null;
   }
   const config = provider
     ? (await resolveConfig(provider)).config
     : { baseUrl: "", apiKey: "" };
 
+  const settings = provider ? allSettings.find((entry) => entry.id === provider.id) : undefined;
+  const modelRow = settings?.models.find((entry) => entry.modelId === model.id);
+  // The ask price is the provider's discount off the official list price; `null` means list price.
+  const price = resolvePrice({
+    poolInMicros: model.poolInMicros,
+    poolOutMicros: model.poolOutMicros,
+    listInMicros: model.listInMicros,
+    listOutMicros: model.listOutMicros,
+    askPct: modelRow?.askPct ?? settings?.askPct ?? null,
+  });
+
   const promptTokens = countTokens(chat.messages.map((message) => message.content).join("\n"));
+  // Pre-flight estimate only: the charge comes from upstream-reported usage, priced at the ask rate.
   const worstCase = Math.round(
-    (promptTokens * model.poolInMicros + chat.maxTokens * model.poolOutMicros) / 1_000_000,
+    (promptTokens * price.inMicros + chat.maxTokens * price.outMicros) / 1_000_000,
   );
   if (key.spendMicros + worstCase > key.capMicros) {
     return fail(
@@ -171,29 +181,92 @@ export async function POST(request: Request) {
 
   const edge = await db.select().from(pops).orderBy(pops.code).limit(1);
 
-  return respond({
-    db,
-    key: { id: key.id },
-    model: { id: model.id, poolInMicros: model.poolInMicros, poolOutMicros: model.poolOutMicros },
-    routeName,
-    pop: edge[0]?.code ?? "SGP-01",
-    provider,
-    config,
-    upstreamModelId: provider ? upstreamModel(model.id, provider) : model.id,
-    request: chat,
-    requestId: `req_${Math.floor(Math.random() * 0xfffffff)
-      .toString(16)
-      .padStart(7, "0")}`,
-    signal: request.signal,
-  });
+  // One slot per upstream request: the provider's `maxConcurrent` is a real ceiling, not a label.
+  const limit = settings?.maxConcurrent ?? 4;
+  const release = provider ? acquire(provider.id, limit) : () => {};
+  if (release === null) {
+    return fail(
+      429,
+      "concurrency_limit",
+      `${settings?.label ?? provider?.label ?? "Provider"} is at its max concurrency of ${limit}. Retry shortly.`,
+      { "retry-after": "1" },
+    );
+  }
+
+  // A throw between the reservation and `respond` — a sealed config row that will not open, a
+  // database error — must still free the slot, or the provider sits at its ceiling forever.
+  try {
+    // Failover is the combo's second step, and only when that model is served by a configured
+    // provider with serving enabled: an unconfigured or switched-off hop is just a second way to fail.
+    const second = steps.find((step) => step.position === 1);
+    const secondModel = second ? catalog.find((row) => row.id === second.modelId) : undefined;
+    const secondSettings = secondModel
+      ? allSettings.find(
+          (entry) =>
+            entry.configured &&
+            entry.models.some((row) => row.modelId === secondModel.id && row.serving),
+        )
+      : undefined;
+    const secondProvider = secondSettings ? getProvider(secondSettings.id) : undefined;
+    const failover =
+      secondModel && secondSettings && secondProvider
+        ? {
+            provider: secondProvider,
+            config: (await resolveConfig(secondProvider)).config,
+            upstreamModelId: upstreamModel(secondModel.id, secondProvider),
+            // The fallback is a real upstream: it needs its own ceiling, not the primary's slot.
+            maxConcurrent: secondSettings.maxConcurrent,
+            model: {
+              id: secondModel.id,
+              poolInMicros: secondModel.poolInMicros,
+              poolOutMicros: secondModel.poolOutMicros,
+            },
+            price: resolvePrice({
+              poolInMicros: secondModel.poolInMicros,
+              poolOutMicros: secondModel.poolOutMicros,
+              listInMicros: secondModel.listInMicros,
+              listOutMicros: secondModel.listOutMicros,
+              askPct:
+                secondSettings.models.find((row) => row.modelId === secondModel.id)?.askPct ??
+                secondSettings.askPct ??
+                null,
+            }),
+          }
+        : undefined;
+
+    return await respond({
+      db,
+      key: { id: key.id },
+      model: { id: model.id, poolInMicros: model.poolInMicros, poolOutMicros: model.poolOutMicros },
+      providerId: provider?.id ?? null,
+      routeName,
+      pop: edge[0]?.code ?? "SGP-01",
+      provider,
+      config,
+      upstreamModelId: provider ? upstreamModel(model.id, provider) : model.id,
+      request: chat,
+      // The trace id is the traces primary key: a collision would roll back a charge for a request
+      // that already streamed, so it needs far more than a timestamp's worth of entropy.
+      requestId: `req_${crypto.randomUUID().replace(/-/g, "")}`,
+      signal: request.signal,
+      price,
+      serving: modelRow ? modelRow.serving : true,
+      onRelease: release,
+      ...(failover ? { failover } : {}),
+    });
+  } catch (error) {
+    // Idempotent, so a `respond` that already released is unaffected.
+    release();
+    throw error;
+  }
 }
 
 /** Lists which upstreams are reachable, so an operator can debug config without reading env. */
 export async function GET() {
-  const settings = await loadProviderSettings();
+  const allSettings = await loadProviderSettings();
   return Response.json({
     object: "list",
-    data: settings.map((provider) => ({
+    data: allSettings.map((provider) => ({
       id: provider.id,
       label: provider.label,
       protocol: provider.protocol,

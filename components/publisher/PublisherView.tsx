@@ -8,6 +8,7 @@ import AreaChart from "@/components/ui/charts/AreaChart";
 import BarChart from "@/components/ui/charts/BarChart";
 import NodeTable from "@/components/publisher/NodeTable";
 import PayoutSettings from "@/components/publisher/PayoutSettings";
+import { setNodeActive } from "@/app/publisher/actions";
 import { publisherEarnings, publisherKpi, type PublisherNode } from "@/lib/data";
 import { compactTokens, pct, usd } from "@/lib/format";
 import styles from "@/app/publisher/publisher.module.css";
@@ -34,22 +35,12 @@ export default function PublisherView({
   balance: number;
   edgeBadge: EdgeBadge;
 }) {
-  const [activeIds, setActiveIds] = useState<string[]>(
-    nodes.filter((node) => node.active).map((node) => node.id),
-  );
   const [notice, setNotice] = useState<"withdraw" | null>(null);
 
   const totalNodes = nodes.length;
-  const activeCount = activeIds.length;
+  const activeCount = nodes.filter((node) => node.active).length;
   const pausedCount = Math.max(0, totalNodes - activeCount);
   const allHealthy = totalNodes > 0 && pausedCount === 0;
-
-  function toggleNode(id: string, active: boolean) {
-    setActiveIds((current) => {
-      if (active) return current.includes(id) ? current : [...current, id];
-      return current.filter((entry) => entry !== id);
-    });
-  }
 
   return (
     <ConsoleShell
@@ -186,7 +177,7 @@ export default function PublisherView({
         />
       </div>
 
-      <NodeTable nodes={nodes} activeIds={activeIds} onToggle={toggleNode} />
+      <NodeTable nodes={nodes} action={setNodeActive} />
     </ConsoleShell>
   );
 }

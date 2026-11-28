@@ -1,4 +1,5 @@
 import { asc, eq } from "drizzle-orm";
+import { open } from "@/lib/crypto";
 import { getDb } from "@/lib/db/queries";
 import {
   gatewayAccounts,
@@ -88,7 +89,7 @@ function toAccountView(row: typeof gatewayAccounts.$inferSelect): AccountView {
   return {
     id: row.id,
     label: row.label,
-    maskedCredential: maskCredential(row.credential),
+    maskedCredential: maskCredential(open(row.credential)),
     status: row.status,
     plan: row.plan,
     usageNote: row.usageNote,
@@ -215,7 +216,7 @@ export async function resolveConfig(
   return {
     config: {
       baseUrl: (row.baseUrl !== "" ? row.baseUrl : env.baseUrl).replace(/\/$/, ""),
-      apiKey: enabledAccount?.credential ?? env.apiKey,
+      apiKey: enabledAccount ? open(enabledAccount.credential) : env.apiKey,
       headers: env.headers,
     },
     enabled: row.enabled,

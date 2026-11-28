@@ -603,15 +603,6 @@
   cursor: pointer;
 }
 
-.switchInput {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  margin: 0;
-  opacity: 0;
-  pointer-events: none;
-}
-
 .switchTrack {
   position: relative;
   display: block;
@@ -637,17 +628,17 @@
     background-color var(--dur-1) var(--ease);
 }
 
-.switchInput:checked + .switchTrack {
+.switch[data-active="true"] .switchTrack {
   background: var(--accent);
   border-color: var(--accent);
 }
 
-.switchInput:checked + .switchTrack::after {
+.switch[data-active="true"] .switchTrack::after {
   background: var(--accent-fg);
   transform: translateX(14px);
 }
 
-.switchInput:focus-visible + .switchTrack {
+.switch:focus-visible .switchTrack {
   outline: 2px solid var(--focus);
   outline-offset: 2px;
 }

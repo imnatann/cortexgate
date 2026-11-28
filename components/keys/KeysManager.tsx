@@ -1,7 +1,16 @@
 "use client";
 
-import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from "react";
+import {
+  useActionState,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+} from "react";
 import { useRouter } from "next/navigation";
+import { createKey, revokeKey as revokeKeyAction } from "@/app/keys/actions";
 import Tabs from "@/components/ui/Tabs";
 import Modal from "@/components/ui/Modal";
 import CopyButton from "@/components/ui/CopyButton";
@@ -52,6 +61,18 @@ export default function KeysManager({ initialKeys, policies, combos }: KeysManag
   const [tab, setTab] = useState("keys");
   const [rotatedId, setRotatedId] = useState<string | null>(null);
   const [revoked, setRevoked] = useState<{ key: ApiKeyRow; index: number } | null>(null);
+  const [newSecret, createKeyAction, creating] = useActionState<string | null, FormData>(
+    createKey,
+    null,
+  );
+  const createNameId = useId().replace(/:/g, "");
+  const createRoutesId = useId().replace(/:/g, "");
+  const createCapId = useId().replace(/:/g, "");
+
+  // Revalidated rows replace the local copy, so a server-created or revoked key is reflected here.
+  useEffect(() => {
+    setKeys(initialKeys.map((key) => ({ ...key, allowedRoutes: [...key.allowedRoutes] })));
+  }, [initialKeys]);
 
   const [generateOpen, setGenerateOpen] = useState(false);
   const [draftName, setDraftName] = useState("");
@@ -278,6 +299,83 @@ export default function KeysManager({ initialKeys, policies, combos }: KeysManag
         className={s.panel}
         hidden={tab !== "keys"}
       >
+        <section className={s.card} aria-labelledby="create-key-heading">
+          <header className={s.cardHead}>
+            <div className={s.cardHeading}>
+              <h2 className={s.cardTitle} id="create-key-heading">
+                Create API key
+              </h2>
+              <p className={s.cardSub}>
+                The secret is hashed before it is stored and shown only once.
+              </p>
+            </div>
+          </header>
+
+          <form className={s.formGrid} action={createKeyAction}>
+            <div className="field">
+              <label htmlFor={createNameId}>Key name</label>
+              <input
+                className="input"
+                id={createNameId}
+                name="name"
+                type="text"
+                maxLength={48}
+                required
+                placeholder="Production coding agent"
+              />
+            </div>
+
+            <div className="field">
+              <label htmlFor={createRoutesId}>Allowed routes</label>
+              <select
+                className="input"
+                id={createRoutesId}
+                name="allowedRoutes"
+                multiple
+                size={Math.min(routeOptions.length, 5)}
+                defaultValue={["All models"]}
+              >
+                {routeOptions.map((route) => (
+                  <option key={route.value} value={route.value}>
+                    {route.label}
+                  </option>
+                ))}
+              </select>
+              <p className="field-hint">Unselected means every route in this workspace.</p>
+            </div>
+
+            <div className="field">
+              <label htmlFor={createCapId}>Hard spend cap (USD)</label>
+              <input
+                className="input"
+                id={createCapId}
+                name="cap"
+                type="number"
+                inputMode="decimal"
+                min={1}
+                max={CAP_MAX}
+                step={1}
+                defaultValue={100}
+                required
+              />
+            </div>
+
+            <button type="submit" className="btn btn-solid" disabled={creating}>
+              {creating ? "Creating..." : "Create key"}
+            </button>
+          </form>
+
+          {newSecret ? (
+            <output className={s.secretBox} aria-label="New API key">
+              <span className={s.legend}>Copy this key now — it is not stored</span>
+              <code className="mono">{newSecret}</code>
+              <span className={s.secretActions}>
+                <CopyButton value={newSecret} label="Copy key" variant="outline" />
+              </span>
+            </output>
+          ) : null}
+        </section>
+
         <section className={s.card} aria-labelledby="keys-heading">
           <header className={s.cardHead}>
             <div className={s.cardHeading}>
@@ -372,7 +470,7 @@ export default function KeysManager({ initialKeys, policies, combos }: KeysManag
                       </td>
                       <td className={s.lastUsed}>{key.lastUsed}</td>
                       <td className="num">
-                        <span className={s.actions}>
+                        <div className={s.actions}>
                           <button
                             type="button"
                             className={s.iconButton}
@@ -412,7 +510,18 @@ export default function KeysManager({ initialKeys, policies, combos }: KeysManag
                           >
                             <CloseIcon size={15} />
                           </button>
-                        </span>
+                          <form action={revokeKeyAction}>
+                            <input type="hidden" name="id" value={key.id} />
+                            <button
+                              type="submit"
+                              className={s.undoButton}
+                              aria-label={`Delete key ${key.name} from the database`}
+                              title="Delete key permanently"
+                            >
+                              Delete
+                            </button>
+                          </form>
+                        </div>
                       </td>
                     </tr>
                   ))}

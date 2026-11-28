@@ -92,6 +92,10 @@ export interface Trace {
   tokensOut: number;
   cost: number;
   status: TraceStatus;
+  /** Counted, never stored as text: the product promises zero retention of model output. */
+  reasoningTokens?: number;
+  /** The ask percentage this request was billed at; absent when no provider priced it. */
+  askPct?: number;
   note?: string;
 }
 

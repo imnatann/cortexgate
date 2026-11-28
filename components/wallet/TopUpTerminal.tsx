@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useId, useState } from "react";
 import CopyButton from "@/components/ui/CopyButton";
 import InlineNotice from "@/components/ui/InlineNotice";
 import StatusChip from "@/components/ui/StatusChip";
@@ -8,17 +8,14 @@ import type { Model } from "@/lib/data";
 import { classNames, compactTokens, shortHash, usd } from "@/lib/format";
 import styles from "@/app/wallet/wallet.module.css";
 
-export interface DepositInput {
-  amount: number;
-  railLabel: string;
-}
-
 interface TopUpTerminalProps {
   models: Model[];
-  onDeposit: (deposit: DepositInput) => void;
+  action: (formData: FormData) => void;
+  pending: boolean;
+  credited: boolean;
 }
 
-type Phase = "idle" | "pending" | "confirming" | "credited";
+type Phase = "idle" | "pending" | "credited";
 
 interface Rail {
   id: string;
@@ -73,26 +70,22 @@ const RAILS: Rail[] = [
 
 const PHASE_TEXT: Record<Exclude<Phase, "idle">, string> = {
   pending: "Waiting for the network to accept the transfer.",
-  confirming: "Checking finality on the selected rail.",
   credited: "Credits are available and one ledger row was added below.",
 };
 
-export default function TopUpTerminal({ models, onDeposit }: TopUpTerminalProps) {
+export default function TopUpTerminal({
+  models,
+  action,
+  pending,
+  credited,
+}: TopUpTerminalProps) {
   const [preset, setPreset] = useState(25);
   const [custom, setCustom] = useState("");
   const [railId, setRailId] = useState(RAILS[0].id);
-  const [phase, setPhase] = useState<Phase>("idle");
-  const timers = useRef<number[]>([]);
+  const [dismissed, setDismissed] = useState(false);
   const groupId = useId();
   const customId = useId();
   const customErrorId = `${customId}-error`;
-
-  useEffect(
-    () => () => {
-      timers.current.forEach((timer) => window.clearTimeout(timer));
-    },
-    [],
-  );
 
   const rail = RAILS.find((entry) => entry.id === railId) ?? RAILS[0];
   const parsedCustom = custom.trim() === "" ? null : Number(custom);
@@ -102,8 +95,10 @@ export default function TopUpTerminal({ models, onDeposit }: TopUpTerminalProps)
   const amount = customInvalid ? 0 : parsedCustom ?? preset;
   const amountValid =
     Number.isFinite(amount) && amount >= MIN_AMOUNT && amount <= MAX_AMOUNT;
+  // Only the USDC rails settle into the ledger the server action writes.
+  const phase: Phase = pending ? "pending" : credited && !dismissed ? "credited" : "idle";
   const locked = phase !== "idle";
-  const canConfirm = amountValid && phase === "idle";
+  const canConfirm = amountValid && rail.kind === "usdc" && phase === "idle";
 
   // Cheapest and priciest input rates in the catalog, so the yield range tracks the real rows.
   const byInput = [...models].sort((a, b) => a.poolIn - b.poolIn);
@@ -114,8 +109,7 @@ export default function TopUpTerminal({ models, onDeposit }: TopUpTerminalProps)
 
   const reference = `SIM-${rail.id.toUpperCase()}-${Math.round(amount * 100)}`;
 
-  const stepIndex =
-    phase === "pending" ? 0 : phase === "confirming" ? 1 : phase === "credited" ? 2 : -1;
+  const stepIndex = phase === "pending" ? 1 : phase === "credited" ? 2 : -1;
 
   function choosePreset(value: number) {
     if (locked) return;
@@ -123,26 +117,8 @@ export default function TopUpTerminal({ models, onDeposit }: TopUpTerminalProps)
     setCustom("");
   }
 
-  function confirmDeposit() {
-    if (!canConfirm) return;
-    setPhase("pending");
-    timers.current.push(
-      window.setTimeout(() => {
-        setPhase("confirming");
-      }, 900),
-    );
-    timers.current.push(
-      window.setTimeout(() => {
-        setPhase("credited");
-        onDeposit({ amount, railLabel: rail.ledgerLabel });
-      }, 1900),
-    );
-  }
-
   function startAnother() {
-    timers.current.forEach((timer) => window.clearTimeout(timer));
-    timers.current = [];
-    setPhase("idle");
+    setDismissed(true);
     setCustom("");
     setPreset(25);
   }
@@ -154,7 +130,7 @@ export default function TopUpTerminal({ models, onDeposit }: TopUpTerminalProps)
           <h2 className={styles.cardTitle} id="topup-heading">
             Add credits instantly
           </h2>
-          <p className={styles.simNote}>Funds settle to the demo balance.</p>
+          <p className={styles.simNote}>Funds settle to your credit balance.</p>
         </div>
         <StatusChip tone="neutral" label="0% deposit fee" />
       </div>
@@ -370,18 +346,29 @@ export default function TopUpTerminal({ models, onDeposit }: TopUpTerminalProps)
       </div>
 
       <div className={styles.confirmBlock}>
-        <button
-          type="button"
-          className={classNames("btn", "btn-solid", styles.confirmBtn)}
-          onClick={confirmDeposit}
-          disabled={!canConfirm}
-        >
-          {phase === "idle"
-            ? `Confirm ${amountValid ? usd(amount) : "amount"} deposit`
-            : phase === "credited"
-              ? "Deposit credited"
-              : "Settlement running"}
-        </button>
+        <form action={action}>
+          <input type="hidden" name="amount" value={amount} />
+          <input type="hidden" name="rail" value={rail.ledgerLabel} />
+          <button
+            type="submit"
+            className={classNames("btn", "btn-solid", styles.confirmBtn)}
+            onClick={() => setDismissed(false)}
+            disabled={!canConfirm}
+          >
+            {phase === "idle"
+              ? `Confirm ${amountValid ? usd(amount) : "amount"} deposit`
+              : phase === "credited"
+                ? "Deposit credited"
+                : "Settlement running"}
+          </button>
+        </form>
+
+        {rail.kind === "fiat" ? (
+          <p className={styles.fieldHint}>
+            Card and QRIS top-ups settle outside this console. Pick a USDC rail to credit the
+            balance here.
+          </p>
+        ) : null}
 
         {phase !== "idle" ? (
           <div className={styles.progressBlock}>
@@ -419,7 +406,7 @@ export default function TopUpTerminal({ models, onDeposit }: TopUpTerminalProps)
           </InlineNotice>
         ) : null}
 
-        {phase === "pending" || phase === "confirming" ? (
+        {phase === "pending" ? (
           <p className="cg-visually-hidden" role="status" aria-live="polite">
             {PHASE_TEXT[phase]}
           </p>

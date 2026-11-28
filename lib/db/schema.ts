@@ -8,6 +8,7 @@ import {
   primaryKey,
   text,
   timestamp,
+  uniqueIndex,
 } from "drizzle-orm/pg-core";
 import type {
   ApiKeyRow,
@@ -71,7 +72,7 @@ export const combos = pgTable("combos", {
   avgDiscountPct: doublePrecision("avg_discount_pct").notNull(),
   activeRequests: integer("active_requests").notNull(),
   avgTtftMs: integer("avg_ttft_ms").notNull(),
-});
+}, (t) => [uniqueIndex("combos_slug_idx").on(t.slug)]);
 
 export const comboSteps = pgTable(
   "combo_steps",
@@ -104,6 +105,10 @@ export const traces = pgTable("traces", {
   tokensOut: integer("tokens_out").notNull(),
   costMicros: bigint("cost_micros", { mode: "number" }).notNull(),
   status: text("status").$type<Trace["status"]>().notNull(),
+  // Reasoning is counted, never stored: the product promises zero retention of model output.
+  reasoningTokens: integer("reasoning_tokens").notNull().default(0),
+  // The ask percentage the request was billed at; null when no provider priced it.
+  askPct: doublePrecision("ask_pct"),
   note: text("note"),
 });
 
@@ -111,6 +116,8 @@ export const ledgerEntries = pgTable("ledger_entries", {
   id: text("id").primaryKey(),
   // Display-only date label ("Nov 24") from the fixture, not a resolvable instant.
   date: text("date").notNull(),
+  // The ordering key. `date` is minute-resolution text, so two deposits in one minute tie.
+  recordedAt: timestamp("recorded_at", { withTimezone: true }).notNull().defaultNow(),
   type: text("type").$type<LedgerType>().notNull(),
   rail: text("rail").notNull(),
   reference: text("reference").notNull(),
@@ -164,7 +171,10 @@ export const policyRows = pgTable("policy_rows", {
 export const apiKeys = pgTable("api_keys", {
   id: text("id").primaryKey(),
   name: text("name").notNull(),
+  // Display prefix ("sk-cg-9e21...4f0a"). Never sufficient to authenticate on its own.
   prefix: text("prefix").notNull(),
+  // SHA-256 of the secret. The plaintext exists only in the response that created it.
+  keyHash: text("key_hash"),
   allowedRoutes: jsonb("allowed_routes").$type<string[]>().notNull(),
   spendMicros: bigint("spend_micros", { mode: "number" }).notNull(),
   capMicros: bigint("cap_micros", { mode: "number" }).notNull(),
@@ -172,7 +182,7 @@ export const apiKeys = pgTable("api_keys", {
   lastUsed: text("last_used").notNull(),
   zeroRetention: boolean("zero_retention").notNull(),
   createdAt: text("created_at").notNull(),
-});
+}, (table) => [uniqueIndex("api_keys_key_hash_idx").on(table.keyHash)]);
 
 // Provider config editable from the UI. id matches the adapter id in lib/providers/registry.ts.
 export const gatewayProviders = pgTable("gateway_providers", {

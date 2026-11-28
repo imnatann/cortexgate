@@ -113,7 +113,11 @@ export const getConsoleData = cache(async (): Promise<ConsoleData> => {
         .from(schema.comboSteps)
         .orderBy(asc(schema.comboSteps.comboId), asc(schema.comboSteps.position)),
       db.select().from(schema.traces).orderBy(desc(schema.traces.recordedAt)),
-      db.select().from(schema.ledgerEntries).orderBy(desc(schema.ledgerEntries.date)),
+      // ids are monotonic hex (led_2xxx), so they break same-minute ties on the text date.
+      db
+        .select()
+        .from(schema.ledgerEntries)
+        .orderBy(desc(schema.ledgerEntries.recordedAt)),
       db.select().from(schema.publisherNodes).orderBy(asc(schema.publisherNodes.id)),
       db.select().from(schema.pops).orderBy(asc(schema.pops.code)),
       db.select().from(schema.statusRegions).orderBy(asc(schema.statusRegions.pop)),

@@ -1,8 +1,12 @@
 "use server";
 
+import { createHash } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
+import { open, seal } from "@/lib/crypto";
 import { getDb } from "@/lib/db/queries";
+import { pollDeviceFlow, startDeviceFlow } from "@/lib/providers/oauth";
+import { getProvider } from "@/lib/providers/registry";
 import {
   gatewayAccounts,
   gatewayProviderModels,
@@ -82,7 +86,7 @@ export async function addAccount(formData: FormData): Promise<void> {
   if (label && credential) {
     await db()
       .insert(gatewayAccounts)
-      .values(accountRow(providerId, label, credential));
+      .values(accountRow(providerId, label, seal(credential)));
   }
 
   revalidatePath("/providers");
@@ -136,14 +140,14 @@ export async function bulkAddAccounts(formData: FormData): Promise<void> {
       .select({ credential: gatewayAccounts.credential })
       .from(gatewayAccounts)
       .where(eq(gatewayAccounts.providerId, providerId));
-    const seen = new Set(stored.map((row) => row.credential));
+    const seen = new Set(stored.map((row) => open(row.credential)));
 
     const rows = [];
     for (const credential of credentials) {
       if (seen.has(credential)) continue;
       seen.add(credential);
       rows.push(
-        accountRow(providerId, `Bulk import ${rows.length + 1}`, credential),
+        accountRow(providerId, `Bulk import ${rows.length + 1}`, seal(credential)),
       );
     }
 
@@ -227,4 +231,64 @@ export async function saveModelSettings(formData: FormData): Promise<void> {
   }
 
   revalidatePath("/providers");
+}
+
+// Sign-in is CodeBuddy-only; other providers still need a pasted credential.
+async function providerBaseUrl(providerId: string): Promise<string> {
+  const adapter = getProvider(providerId);
+  if (!adapter) throw new Error(`Unknown provider: ${providerId}`);
+
+  const [row] = await db()
+    .select({ baseUrl: gatewayProviders.baseUrl })
+    .from(gatewayProviders)
+    .where(eq(gatewayProviders.id, providerId));
+  const stored = row?.baseUrl?.replace(/\/$/, "") ?? "";
+  if (stored) return stored;
+
+  const env = (process.env[`${adapter.envPrefix}_BASE_URL`] ?? "").replace(/\/$/, "");
+  if (env) return env;
+
+  throw new Error(
+    `No base URL for ${adapter.label}. Set it in provider settings or ${adapter.envPrefix}_BASE_URL.`,
+  );
+}
+
+export async function startConnect(formData: FormData): Promise<string> {
+  const providerId = field(formData, "providerId");
+  const flow = await startDeviceFlow(await providerBaseUrl(providerId));
+  return flow.authUrl;
+}
+
+export async function finishConnect(formData: FormData): Promise<string> {
+  const providerId = field(formData, "providerId");
+  const state = field(formData, "state");
+  if (!providerId || !state) throw new Error("Missing providerId or state.");
+
+  const result = await pollDeviceFlow(await providerBaseUrl(providerId), state);
+  if (!result) return "waiting";
+
+  // The state is the idempotency key: a second poll for the same sign-in reuses its account id.
+  const id = `acct_${createHash("sha256")
+    .update(`${providerId}:${state}`)
+    .digest("hex")
+    .slice(0, 12)}`;
+
+  await db()
+    .insert(gatewayAccounts)
+    .values({
+      id,
+      providerId,
+      label: "Connected account",
+      credential: seal(result.credential),
+      status: "enabled",
+      plan: "OAuth",
+      usageNote: "not synced yet",
+      earningsMicros: 0,
+      lastChecked: "never",
+      createdAt: today(),
+    })
+    .onConflictDoNothing();
+
+  revalidatePath("/providers");
+  return "connected";
 }

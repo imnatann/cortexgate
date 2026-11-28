@@ -1,11 +1,12 @@
 # Progress
 
 CortexGate is a concept interface for a pay-as-you-go multi-LLM gateway and pooled inference
-marketplace: a Next.js 16 App Router site whose interactions are local state. Twelve routes read an
-optional Postgres database — eleven through one loader, `/providers` additionally through the
-gateway config loader; scalar aggregates and chart series remain typed fixtures in `lib/data.ts`.
-There is no live model call unless an upstream credential is configured; the gateway endpoint
-itself is real and streams SSE.
+marketplace: a Next.js 16 App Router site whose reads come from typed fixtures or an optional
+Postgres database. Twelve routes read Postgres — eleven through one loader, `/providers`
+additionally through the gateway config loader; five server-action modules and the gateway API
+write it; scalar aggregates and chart series remain fixtures in `lib/data.ts`. There is no live
+model call unless an upstream credential is configured; the gateway endpoint itself is real and
+streams SSE.
 
 Markdown in this directory is the source of truth. `THEME_SPEC.md` is authoritative for tokens,
 `CONSOLE_SPEC.md` for the console shell, `README.md` for routes and structure.
@@ -37,8 +38,8 @@ layer in `app/globals.css`. Selection persists under the storage key `cortexgate
 (`cg-theme` retired). Inter for UI, JetBrains Mono for numbers, ids and prices. Zero radius
 throughout. WCAG AA deviations are documented in `THEME_SPEC.md`.
 
-Known limits by design: no backend, no payment rail, no live model calls, no test suite; all
-interaction is local state.
+Known limits by design at that point: no backend, no payment rail, no live model calls, no test
+suite; all interaction was local state.
 
 ### Verification
 
@@ -326,12 +327,12 @@ An empty migrated database was also served: all eleven data routes returned 200 
 ### Gateway endpoint
 
 `POST /api/v1/chat/completions` is the first write path in the app: it resolves a combo slug or a
-model id, bills at that model's pool rates, inserts a `traces` row and adds the charge to
+model id, bills the request, inserts a `traces` row and adds the charge to
 `api_keys.spend_micros`. Every console route was read-only before this.
 
 The endpoint refuses rather than fakes. No `DATABASE_URL` returns 503, because a request whose trace
 cannot be recorded is not a request this build can honour — it does not fall back to an in-memory
-trace. An unknown prefix returns 401, a key whose `allowedRoutes` omits the route returns 403, a
+trace. An unknown key returns 401, a key whose `allowedRoutes` omits the route returns 403, a
 request that would exceed the cap returns 402, `stream: true` returns 400 with the reason, and an
 unknown model returns 404.
 
@@ -472,42 +473,99 @@ serving off and its ask to 75, and both survived a reload without a reseed; then
 pinned to `codex` and the mock received `Authorization: Bearer demo-access-token-1` — the database
 credential, not the env one. `npm run typecheck` clean, `next build` exit 0 with 25 routes.
 
-Limitation, stated plainly: **credentials are stored in plaintext in Postgres**, and the UI only
-ever receives a mask. `/providers` has no auth in front of it, so this is a local concept app — do
-not paste a real key into it.
+Limitation at that point: credentials were stored in plaintext in Postgres, and the UI only ever
+receives a mask. `/providers` has no auth in front of it, so this is a local concept app — do not
+paste a real key into it. (Superseded below: credentials are sealed when `CORTEXGATE_SECRET` is set;
+the missing console auth still stands.)
+
+### Enforcement and the remaining gaps
+
+The gateway had stored `maxConcurrent` and `askPct` values it never read, a prefix check in place of
+authentication, and a combo that billed only its PRIMARY step. This pass made each of those real.
+
+**Three enforcement paths now sit between a request and an upstream.** The per-model `serving` flag
+is a gate: a disabled model returns 503 `model_disabled` before any upstream call and before any
+trace row. `lib/providers/concurrency.ts` counts in-flight requests per provider in-process and
+refuses with 429 `concurrency_limit` plus `retry-after: 1` when the provider is at its
+`maxConcurrent`; it does not queue. And a primary upstream error triggers one attempt on the combo's
+second step when that step names a model a configured provider serves — not a stored status, an
+actual second call.
+
+**Ask billing.** `lib/providers/billing.ts` resolves a price: `list × (1 − askPct/100)` when the
+provider or model sets an ask, else the pool rate, with a per-model ask winning over the provider
+default and an out-of-range value falling back to pool. `costMicros` prices the upstream-reported
+tokens against that price. Migration `0004_jazzy_marvel_boy.sql` added `traces.ask_pct` (the applied
+discount, `null` at pool) and `traces.reasoning_tokens` (estimated from delivered reasoning text,
+which is not stored); a charge can now be recomputed from its own row. The pre-flight 402 estimate
+uses the same resolved price, not the pool rate.
+
+**Failover semantics and the zero-charge rule.** The fallback replaces both the billed model and the
+price, so the hop that answers is the hop that bills. The trace then reads `FAILOVER`, names the
+fallback model, and carries a note with the primary's failure. If the fallback fails too, the
+primary's error stands, the pair bills zero, and the trace reads `BLOCKED`; the key's spend moves by
+zero.
+
+**Hashed keys.** `api_keys.key_hash` (SHA-256, unique) replaces the display-prefix match.
+`lib/db/keys.ts` owns `hashKey`, `newKeySecret`, `displayPrefix`, `demoSecret` and `verifyKey`;
+seeded keys verify through `demoSecret(id)`. `/keys` gained a create form (one-time secret rendered
+in an `<output>` from `useActionState`) and a revoke form. A display prefix is now display only.
+
+**Credential sealing.** `lib/crypto.ts` seals provider credentials with AES-256-GCM under a key
+derived from `CORTEXGATE_SECRET` and writes them with an `enc:v1:` prefix; reads go through `open()`
+on the server. Unset, the value passes through and is stored plaintext, as before. Rotation has no
+re-seal path.
+
+**Four write paths stopped being local state.** `app/combos/actions.ts` saves a chain and its steps
+in one transaction; `app/keys/actions.ts` creates and revokes keys; `app/publisher/actions.ts`
+persists a node's pause state; `app/wallet/actions.ts` records a deposit, serialised under a
+`pg_advisory_xact_lock` so two top-ups cannot read the same ledger head and chain from it. A reload
+no longer discards them.
+
+**Device flow.** `lib/providers/oauth.ts` implements CodeBuddy's documented browser sign-in:
+`POST /v2/plugin/auth/state?platform=VSCode` for a state and auth URL, then polling
+`/v2/plugin/auth/token?state=…` for the credential. `/providers` exposes it as `startConnect` and
+`finishConnect`; the state expires after ten minutes. The returned refresh token is stored, but
+nothing refreshes it.
+
+**Backups.** `scripts/db-dump.sh` writes `backups/cortexgate-<utc>.sql` with `pg_dump --no-owner
+--no-privileges --clean --if-exists`; `scripts/db-restore.sh` replays a named dump through `psql
+-v ON_ERROR_STOP=1` and warns that it overwrites rows. `npm run db:dump` / `npm run db:restore --
+<file>`.
+
+**Tests.** `tests/` holds five unit suites on `node:test` — adapters, billing, concurrency, keys,
+SSE, 26 tests — run by `npm test` with no database. Two integration suites (5 tests) run against
+`DATABASE_URL` via `npm run test:db` and skip when it is unset: seeded key verification and
+provider config, plus the gateway's trace/key-spend transaction rolling back cleanly.
+
+**Screenshots.** `docs/screenshots/` now holds 85 committed full-page captures (17 routes × 5
+themes) and a README indexing them, replacing the earlier `/tmp/ship` set that was never kept.
+
+Verified live against the local cluster and a mock upstream: 429 on saturation (two concurrent, the
+third rejected), the serving gate returning 503 with no trace row, failover to `openai/gpt-5` at ask
+80% with `FAILOVER` in the trace, ask billing `ask=70 micros=194`, tool calls at `index: 0` and
+`index: 1`, reasoning `4` tokens recorded, a deposit chaining `48.72 + 25.00 = 73.72`, a node toggle
+persisting `active=false`, and a combo saving step 0 to `meta/llama-4-scout` with exactly three
+steps. `npm test` 26 passing, `npm run test:db` 5 passing.
 
 ## Open items
 
-- No real upstream credentials were ever used. All six adapters were proven against a mock speaking
-  the documented protocols, so an upstream that has drifted from its documentation is unverified.
-- Tool-call streaming is forwarded but not aggregated across frames: each `tool_calls` delta goes
-  out at index 0, and the non-streaming path drops tool calls entirely.
-- `reasoning_content` is forwarded on the stream but has no matching field in the stored trace, so
-  the reasoning text is not recoverable from `/logs`.
-- `CONSOLE_SPEC.md` section 1 is stale (two themes, `cg-theme`).
-- Screenshots live only in `/tmp/ship`; nothing is committed.
-- There is no automated test suite; the dataset generators (`buildTraceHistory`, `buildLedger`) are
-  guarded only by the one-off checks recorded above, not by a test.
-- Scalar aggregates and chart series stay fixtures even on the wired routes, because they are not
-  table rows; only `/about`, `/contact`, `/docs` and the legal pages hold no data at all.
-- Nothing is written back from the UI except `/providers`: creating a key, saving a combo, pausing a
-  node and simulating a deposit are still local React state that a reload discards. The gateway
-  endpoint writes only `traces` and `api_keys.spend_micros`; the `/providers` server actions write
-  the three gateway tables.
-- The gateway's key check is a prefix match against the seeded display prefixes, not authentication;
-  real keys need a `key_hash` column and a hash comparison before this can face the internet.
-- The gateway resolves a combo to its PRIMARY step and never fails over, so a real request cannot
-  produce the `FAILOVER` or `CACHE HIT` traces the seeded rows show.
-- The local cluster's data lives only in `.pgdata/`, which is gitignored and unbacked; losing that
+- No real upstream credentials were ever used. All six adapters were proven against a mock that
+  speaks the documented protocols, so an upstream that has drifted from its documentation is
+  unverified.
+- The concurrency limiter counts inside one process only: N replicas each admit up to
+  `maxConcurrent`.
+- There is no auth in front of the console. `/providers`, `/keys`, `/combos`, `/publisher` and
+  `/wallet` accept unauthenticated POSTs and write the same tables the gateway reads.
+- `askPct` and `maxConcurrent` are enforced per provider, but the limiter does not queue; a
+  saturated provider is a 429 with `retry-after: 1`.
+- Policy values on `/combos` are still local React state: the routing and caching controls are not
+  persisted, only the chain and its steps are.
+- Fiat rails are disabled. The deposit form records a ledger entry; it charges nothing.
+- Token refresh is not implemented. The device flow stores the credential and any returned refresh
+  token, but an expired credential surfaces only as a failed upstream call.
+- Rotating `CORTEXGATE_SECRET` makes every sealed `gateway_provider_accounts.credential` unreadable,
+  and there is no re-seal path.
+- The local cluster lives in `.pgdata/` and is unbacked unless `npm run db:dump` is run; losing that
   directory means re-running `db:migrate && db:seed`.
-- Provider credentials are stored in plaintext in `gateway_provider_accounts.credential`. A real
-  deployment needs encryption at rest or a secret manager, and auth in front of `/providers`.
-- There is no OAuth device flow. Accounts are pasted tokens; the reference product signs in per
-  account and refreshes the token, and this build does neither, so an expired credential only shows
-  up as a failed upstream call.
-- `maxConcurrent` and `askPct` are stored and displayed but not enforced: the gateway does not queue
-  against a per-provider concurrency limit, and it bills at the model's pool rates rather than the
-  ask price.
-- There is no integration test against a real database. The loader's invariants are still checked
-  only against PGlite, so behaviour under the `pg` pool (connection reuse, concurrent requests) is
-  unverified per run.
+- No test covers the streaming route end to end: `npm run test:db` checks the gateway's trace and
+  spend transaction, not an HTTP request through the SSE handler.

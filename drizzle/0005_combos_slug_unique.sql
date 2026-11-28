@@ -1,0 +1,1 @@
+CREATE UNIQUE INDEX "combos_slug_idx" ON "combos" USING btree ("slug");

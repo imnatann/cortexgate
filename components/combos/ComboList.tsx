@@ -11,6 +11,7 @@ export interface LibraryCombo {
   slug: string;
   name: string;
   status: "active" | "paused";
+  description: string;
   volumePerWeek: number;
   avgDiscountPct: number;
   steps: ChainStep[];

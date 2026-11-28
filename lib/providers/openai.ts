@@ -88,8 +88,24 @@ const FINISH: Record<string, ProviderEvent & { type: "finish" }> = {
 export function parseOpenAiChunk(payload: unknown): ProviderEvent[] {
   const chunk = payload as {
     choices?: Array<{
-      delta?: { content?: string | null; reasoning_content?: string | null };
-      message?: { content?: string | null; reasoning_content?: string | null };
+      delta?: {
+        content?: string | null;
+        reasoning_content?: string | null;
+        tool_calls?: Array<{
+          index?: number;
+          id?: string;
+          function?: { name?: string; arguments?: string };
+        }>;
+      };
+      message?: {
+        content?: string | null;
+        reasoning_content?: string | null;
+        tool_calls?: Array<{
+          index?: number;
+          id?: string;
+          function?: { name?: string; arguments?: string };
+        }>;
+      };
       finish_reason?: string | null;
     }>;
     usage?: {
@@ -108,6 +124,18 @@ export function parseOpenAiChunk(payload: unknown): ProviderEvent[] {
   const reasoning = choice?.delta?.reasoning_content ?? choice?.message?.reasoning_content;
   if (typeof reasoning === "string" && reasoning !== "") {
     events.push({ type: "reasoning", text: reasoning });
+  }
+
+  // Chat Completions streams a tool call as fragments keyed by `index`: the id and name arrive on
+  // the first frame, the JSON arguments accumulate across the rest.
+  for (const call of choice?.delta?.tool_calls ?? choice?.message?.tool_calls ?? []) {
+    events.push({
+      type: "tool_call",
+      index: call.index ?? 0,
+      id: call.id ?? "",
+      name: call.function?.name ?? "",
+      arguments: call.function?.arguments ?? "",
+    });
   }
 
   if (choice?.finish_reason && FINISH[choice.finish_reason]) {

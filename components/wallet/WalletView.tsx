@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useActionState, useState } from "react";
 import ConsoleShell from "@/components/console/ConsoleShell";
 import type { EdgeBadge } from "@/lib/db/queries";
 import InlineNotice from "@/components/ui/InlineNotice";
@@ -9,7 +9,8 @@ import StatusChip from "@/components/ui/StatusChip";
 import Tabs from "@/components/ui/Tabs";
 import Toggle from "@/components/ui/Toggle";
 import CopyButton from "@/components/ui/CopyButton";
-import TopUpTerminal, { type DepositInput } from "@/components/wallet/TopUpTerminal";
+import TopUpTerminal from "@/components/wallet/TopUpTerminal";
+import { recordDeposit } from "@/app/wallet/actions";
 import {
   savedLifetimePct,
   savedLifetimeUsd,
@@ -43,29 +44,6 @@ function matchesFilter(row: LedgerRow, filter: LedgerFilter): boolean {
   return row.type === "STARTER CREDIT";
 }
 
-function stampNow(date: Date): string {
-  const pad = (value: number) => String(value).padStart(2, "0");
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(
-    date.getHours(),
-  )}:${pad(date.getMinutes())}`;
-}
-
-function demoHash(seed: string, length: number): string {
-  const alphabet = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
-  let state = 2166136261;
-  for (let index = 0; index < seed.length; index += 1) {
-    state ^= seed.charCodeAt(index);
-    state = Math.imul(state, 16777619);
-  }
-  let out = "";
-  let cursor = state >>> 0;
-  for (let index = 0; index < length; index += 1) {
-    cursor = (Math.imul(cursor, 1664525) + 1013904223) >>> 0;
-    out += alphabet[cursor % alphabet.length];
-  }
-  return out;
-}
-
 function parseAmount(value: string): number {
   const parsed = Number.parseFloat(value);
   return Number.isFinite(parsed) ? parsed : Number.NaN;
@@ -80,14 +58,17 @@ export default function WalletView({
   models: Model[];
   edgeBadge: EdgeBadge;
 }) {
-  const [balance, setBalance] = useState(ledger[0]?.balanceAfter ?? 0);
-  const [rows, setRows] = useState<LedgerRow[]>(ledger);
+  const [credited, depositAction, depositPending] = useActionState(
+    async (_previous: string | null, formData: FormData) => recordDeposit(formData),
+    null,
+  );
   const [filter, setFilter] = useState<LedgerFilter>("all");
   const [receipt, setReceipt] = useState<{ reference: string; amount: number } | null>(null);
   const [autoReload, setAutoReload] = useState(true);
   const [threshold, setThreshold] = useState("10.00");
   const [reloadAmount, setReloadAmount] = useState("50.00");
 
+  const balance = ledger[0]?.balanceAfter ?? 0;
   const thresholdValue = parseAmount(threshold);
   const reloadValue = parseAmount(reloadAmount);
 
@@ -103,28 +84,7 @@ export default function WalletView({
     reloadError = "The reload amount must be at least the threshold.";
   }
 
-  const visibleRows = rows.filter((row) => matchesFilter(row, filter));
-
-  function handleDeposit(deposit: DepositInput) {
-    const nextBalance = Number((balance + deposit.amount).toFixed(2));
-    const now = new Date();
-    const seed = `${now.getTime()}:${deposit.amount}:${deposit.railLabel}:${rows.length}`;
-    const row: LedgerRow = {
-      id: `led_${now.getTime()}`,
-      date: stampNow(now),
-      type: "DEPOSIT",
-      rail: deposit.railLabel,
-      reference: `dep_${demoHash(seed, 8)}`,
-      txHash: demoHash(`${seed}:tx`, 44),
-      tokens: 0,
-      amount: deposit.amount,
-      balanceAfter: nextBalance,
-    };
-    setBalance(nextBalance);
-    setRows((current) => [row, ...current]);
-    setFilter("all");
-    setReceipt(null);
-  }
+  const visibleRows = ledger.filter((row) => matchesFilter(row, filter));
 
   return (
     <ConsoleShell
@@ -263,7 +223,12 @@ export default function WalletView({
           </p>
         </section>
 
-        <TopUpTerminal models={models} onDeposit={handleDeposit} />
+        <TopUpTerminal
+          models={models}
+          action={depositAction}
+          pending={depositPending}
+          credited={credited === "credited"}
+        />
       </div>
 
       <section className={styles.ledgerCard} aria-labelledby="ledger-heading">
@@ -279,7 +244,7 @@ export default function WalletView({
           <Tabs
             items={FILTERS.map((entry) => ({
               id: entry.id,
-              label: `${entry.label} ${rows.filter((row) => matchesFilter(row, entry.id)).length}`,
+              label: `${entry.label} ${ledger.filter((row) => matchesFilter(row, entry.id)).length}`,
             }))}
             value={filter}
             onChange={(id) => setFilter(id as LedgerFilter)}
@@ -310,7 +275,7 @@ export default function WalletView({
             <div className={styles.emptyState}>
               <p className={styles.emptyTitle}>No rows in this filter yet.</p>
               <p className={styles.emptyBody}>
-                Deposits you simulate above land here. Switch back to all transactions to see
+                Deposits you make above land here. Switch back to all transactions to see
                 the full ledger.
               </p>
               <button type="button" className="btn btn-outline" onClick={() => setFilter("all")}>

@@ -11,66 +11,27 @@ under two seconds. No AI-template aesthetics.
 
 ## 1. Tokens
 
-Theme attribute lives on `<html data-theme>`. Values: `daylight` (default) and `graphite`.
-Storage key `cg-theme`. No other theme names anywhere.
+**Colour is owned by `THEME_SPEC.md`; this file does not restate it.** The palette used to be copied
+here as a two-theme table, which drifted the moment a third theme landed. Read `THEME_SPEC.md` for
+the five themes (`daylight`, `archival`, `graphite`, `quant`, `sovereign`), the token names and their
+values. What this section owns is the shape those tokens are applied to.
 
-Light (`:root`, Architectural Daylight), `color-scheme: light`:
+Theme attribute lives on `<html data-theme>`; the storage key is `cortexgate_theme`.
+
+Structural tokens that are not colour:
 
 | Token | Value | Use |
 |---|---|---|
-| `--bg` | `#F6F7F9` | app canvas |
-| `--bg-subtle` | `#F9FAFB` | sidebar, recessed wells, table head |
-| `--surface` | `#FFFFFF` | panels, tables, inputs |
-| `--surface-hover` | `#F2F4F7` | row and control hover |
-| `--surface-sunken` | `#F9FAFB` | code wells, inset areas |
-| `--code` | `#F9FAFB` | code block background |
-| `--border` | `#E4E7EC` | structural hairline |
-| `--border-strong` | `#D0D5DD` | hover, emphasis |
-| `--fg` | `#0F172A` | primary ink |
-| `--fg-secondary` | `#475467` | secondary ink |
-| `--fg-muted` | `#616b7c` | meta, overlines (5.4:1 on canvas) |
-| `--accent` | `#1D4ED8` | primary CTA, active nav, tab underline, focus ring |
-| `--accent-hover` | `#1E40AF` | CTA hover |
-| `--accent-fg` | `#FFFFFF` | text on accent |
-| `--accent-soft` | `#EFF4FF` | selected nav surface, active tab tint |
-| `--cta-bg` / `--cta-fg` / `--cta-hover` | accent / white / accent-hover | compatibility aliases |
-| `--success-bg` / `--success-fg` | `#ECFDF5` / `#047857` | healthy, 200 OK, savings |
-| `--info-bg` / `--info-fg` | `#F0F9FF` / `#0369A1` | cache hit, routing info |
-| `--warn-bg` / `--warn-fg` | `#FFFBEB` / `#B45309` | failover, degraded, >80% cap |
-| `--danger-bg` / `--danger-fg` | `#FFF1F2` / `#BE123C` | blocked, error, >95% cap |
-| `--focus` | `#1D4ED8` | focus ring |
-
-Dark (`:root[data-theme="graphite"]`), `color-scheme: dark`, never pure black:
-
-| Token | Value |
-|---|---|
-| `--bg` | `#0D0F12` |
-| `--bg-subtle` | `#111419` |
-| `--surface` | `#14171C` |
-| `--surface-hover` | `#1B1F27` |
-| `--surface-sunken` | `#111419` |
-| `--code` | `#111419` |
-| `--border` | `#242933` |
-| `--border-strong` | `#313846` |
-| `--fg` | `#F1F5F9` |
-| `--fg-secondary` | `#94A3B8` |
-| `--fg-muted` | `#8494A9` |
-| `--accent` | `#2563EB` (white text passes AA) |
-| `--accent-hover` | `#1D4ED8` |
-| `--accent-fg` | `#FFFFFF` |
-| `--accent-soft` | `#17233A` |
-| `--success-bg` / `--success-fg` | `#0C2A22` / `#34D399` |
-| `--info-bg` / `--info-fg` | `#0B2434` / `#38BDF8` |
-| `--warn-bg` / `--warn-fg` | `#2A1F0B` / `#FBBF24` |
-| `--danger-bg` / `--danger-fg` | `#2C1218` / `#FB7185` |
-| `--focus` | `#3B82F6` |
+| `--container` | `1480px` | page max width |
+| `--gutter` | `24px` | page inset |
+| `--header-h` | `52px` | site header height |
+| `--sidebar-w` | `228px` | console sidebar width |
+| `--s1` … `--s6` | spacing scale | every padding, gap and margin |
 
 Radii: the system is square. `--radius-card`, `--radius-inner`, `--radius-control`, `--radius-tag`
 and `--radius-pill` are all declared as `0` and no component sets `border-radius` at all, so every
 panel, control, tag, chip, switch, dot and range thumb has a hard corner. A rounded or pill shape
 does not exist anywhere on the site.
-
-Layout: `--container: 1480px`, `--gutter: 24px`, `--header-h: 52px`, `--sidebar-w: 228px`.
 
 Motion: 120ms/160ms, no entrance animations, no scroll reveals, no glow.
 

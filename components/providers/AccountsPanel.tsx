@@ -1,10 +1,13 @@
 "use client";
 
+import { useActionState } from "react";
 import {
   addAccount,
   bulkAddAccounts,
   deleteAccount,
+  finishConnect,
   setAccountStatus,
+  startConnect,
 } from "@/app/providers/actions";
 import StatusChip, { type StatusTone } from "@/components/ui/StatusChip";
 import { usd } from "@/lib/format";
@@ -28,7 +31,30 @@ const BULK_PLACEHOLDER = `[
   { "accounts": [{ "credential": "..." }] }
 ]`;
 
+function stateFromAuthUrl(authUrl: string): string {
+  if (!authUrl) return "";
+  try {
+    return new URL(authUrl).searchParams.get("state") ?? "";
+  } catch {
+    return "";
+  }
+}
+
 export default function AccountsPanel({ provider }: AccountsPanelProps) {
+  const canConnect =
+    provider.protocol === "openai" &&
+    (provider.id === "codebuddy" || provider.id === "codebuddy-cn");
+
+  const [authUrl, startConnectAction] = useActionState(
+    async (_previous: string, formData: FormData) => startConnect(formData),
+    "",
+  );
+  const [connectState, finishConnectAction] = useActionState(
+    async (_previous: string, formData: FormData) => finishConnect(formData),
+    "",
+  );
+  const stateParam = stateFromAuthUrl(authUrl);
+
   return (
     <section className={s.card} aria-labelledby="provider-accounts-heading">
       <div className={s.cardHead}>
@@ -45,6 +71,61 @@ export default function AccountsPanel({ provider }: AccountsPanelProps) {
           {provider.accounts.length} {provider.accounts.length === 1 ? "account" : "accounts"}
         </span>
       </div>
+
+      {canConnect ? (
+        <div className={s.cardBody}>
+          <div className="stack">
+            <form action={startConnectAction} className="row">
+              <input type="hidden" name="providerId" value={provider.id} />
+              <button type="submit" className="btn btn-outline">
+                Start sign-in
+              </button>
+            </form>
+            {authUrl ? (
+              <p className={s.hint}>
+                Open{" "}
+                <a
+                  className="mono"
+                  href={authUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  {authUrl}
+                </a>{" "}
+                and sign in, then press Finish sign-in.
+              </p>
+            ) : null}
+            <form action={finishConnectAction} className="row">
+              <input type="hidden" name="providerId" value={provider.id} />
+              <div className="field">
+                <label htmlFor="provider-connect-state">State</label>
+                <input
+                  className="input"
+                  id="provider-connect-state"
+                  name="state"
+                  key={stateParam}
+                  defaultValue={stateParam}
+                  placeholder="state from the returned URL"
+                  required
+                />
+              </div>
+              <button type="submit" className="btn btn-solid">
+                Finish sign-in
+              </button>
+            </form>
+            {connectState ? (
+              <p className={s.hint} role="status">
+                {connectState === "connected"
+                  ? "Connected: the account is listed below."
+                  : "Waiting: the sign-in has not completed yet. Press Finish again."}
+              </p>
+            ) : null}
+            <p className={s.hint}>
+              Only CodeBuddy supports sign-in; other upstreams use the paste form.
+            </p>
+          </div>
+        </div>
+      ) : null}
 
       <div className={s.cardBody}>
         <form action={addAccount} className={s.formRow}>

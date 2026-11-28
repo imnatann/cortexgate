@@ -8,18 +8,16 @@ import styles from "@/app/publisher/publisher.module.css";
 
 interface NodeTableProps {
   nodes: PublisherNode[];
-  activeIds: string[];
-  onToggle: (id: string, active: boolean) => void;
+  action: (formData: FormData) => Promise<void>;
 }
 
 /* Health bars are read against the 95% routing floor, not zero. */
 const HEALTH_FLOOR = 95;
 
-export default function NodeTable({ nodes, activeIds, onToggle }: NodeTableProps) {
+export default function NodeTable({ nodes, action }: NodeTableProps) {
   const [query, setQuery] = useState("");
   const searchId = useId();
 
-  const activeSet = new Set(activeIds);
   const rows = nodes.filter((node: PublisherNode) => {
     const needle = query.trim().toLowerCase();
     if (!needle) return true;
@@ -99,7 +97,7 @@ export default function NodeTable({ nodes, activeIds, onToggle }: NodeTableProps
             </thead>
             <tbody>
               {rows.map((node) => {
-                const active = activeSet.has(node.id);
+                const active = node.active;
                 return (
                   <tr key={node.id} data-paused={active ? undefined : "true"}>
                     <td>
@@ -141,18 +139,20 @@ export default function NodeTable({ nodes, activeIds, onToggle }: NodeTableProps
                       </div>
                     </td>
                     <td>
-                      <label className={styles.switch}>
-                        <input
-                          className={styles.switchInput}
-                          type="checkbox"
-                          role="switch"
-                          checked={active}
-                          aria-checked={active}
+                      <form action={action}>
+                        <input type="hidden" name="nodeId" value={node.id} />
+                        <button
+                          type="submit"
+                          name="active"
+                          value={active ? "false" : "true"}
+                          className={styles.switch}
+                          data-active={active ? "true" : "false"}
+                          aria-pressed={active}
                           aria-label={`Routing for ${node.alias}`}
-                          onChange={(event) => onToggle(node.id, event.currentTarget.checked)}
-                        />
-                        <span className={styles.switchTrack} aria-hidden="true" />
-                      </label>
+                        >
+                          <span className={styles.switchTrack} aria-hidden="true" />
+                        </button>
+                      </form>
                     </td>
                   </tr>
                 );

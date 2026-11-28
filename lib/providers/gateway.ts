@@ -1,6 +1,8 @@
-import { eq, sql } from "drizzle-orm";
-import { apiKeys, traces } from "@/lib/db/schema";
+import { and, eq, sql } from "drizzle-orm";
+import { apiKeys, gatewayProviderModels, traces } from "@/lib/db/schema";
 import type { getDb } from "@/lib/db/queries";
+import { costMicros, type Price } from "./billing";
+import { acquire } from "./concurrency";
 import { chatChunk, readSse, SSE_DONE, sseFrame } from "./sse";
 import type { ChatRequest, ProviderAdapter, ProviderConfig, ProviderEvent } from "./types";
 
@@ -22,7 +24,10 @@ export interface BillingModel {
 export interface GatewayInput {
   db: Db;
   key: { id: string };
+  /** The row the trace names; a failover replaces it with the fallback's. */
   model: BillingModel;
+  /** gateway_providers.id, null when the request is simulated. */
+  providerId: string | null;
   routeName: string;
   pop: string;
   provider: ProviderAdapter | null;
@@ -32,6 +37,20 @@ export interface GatewayInput {
   request: ChatRequest;
   requestId: string;
   signal: AbortSignal;
+  price: Price;
+  /** Per-model serving flag; a disabled model refuses the request before any upstream call. */
+  serving: boolean;
+  /** Called exactly once when the request settles, whichever way it ends. */
+  onRelease: () => void;
+  failover?: {
+    provider: ProviderAdapter;
+    config: ProviderConfig;
+    upstreamModelId: string;
+    /** The fallback's own ceiling: it absorbs a primary outage, not the primary's slack. */
+    maxConcurrent: number;
+    model: BillingModel;
+    price: Price;
+  };
 }
 
 const SIMULATED = [
@@ -58,18 +77,24 @@ function* simulatedEvents(promptTokens: number): Generator<ProviderEvent> {
 }
 
 /** Yields the same event stream whether the provider is real or simulated. */
-async function* collect(input: GatewayInput, promptTokens: number): AsyncGenerator<ProviderEvent> {
-  const { provider } = input;
+async function* collect(
+  provider: ProviderAdapter | null,
+  config: ProviderConfig,
+  upstreamModelId: string,
+  request: ChatRequest,
+  signal: AbortSignal,
+  promptTokens: number,
+): AsyncGenerator<ProviderEvent> {
   if (!provider) {
     yield* simulatedEvents(promptTokens);
     return;
   }
 
-  const { url, init } = provider.buildRequest(input.upstreamModelId, input.request, input.config);
+  const { url, init } = provider.buildRequest(upstreamModelId, request, config);
 
   let response: Response;
   try {
-    response = await fetch(url, { ...init, signal: input.signal });
+    response = await fetch(url, { ...init, signal });
   } catch (error) {
     yield {
       type: "error",
@@ -123,15 +148,111 @@ async function* collect(input: GatewayInput, promptTokens: number): AsyncGenerat
 }
 
 /**
+ * Yields the primary's events, and on an upstream error swaps in the single configured fallback.
+ * The fallback's model and price replace the billed ones only once it produces a real event, so a
+ * fallback that fails too leaves the primary's error and charge in place.
+ */
+async function* serve(
+  input: GatewayInput,
+  promptTokens: number,
+  billed: { model: BillingModel; price: Price; providerId: string | null },
+  outcome: { failoverNote: string | null },
+): AsyncGenerator<ProviderEvent> {
+  const { request, signal } = input;
+  const primary = collect(
+    input.provider,
+    input.config,
+    input.upstreamModelId,
+    request,
+    signal,
+    promptTokens,
+  );
+  for await (const event of primary) {
+    if (event.type !== "error" || !input.failover || signal.aborted) {
+      yield event;
+      continue;
+    }
+    const fallback = input.failover;
+    // A saturated fallback is skipped: the primary's error is the truthful answer, and the request
+    // must not become a second failure at an upstream already at its ceiling.
+    const releaseFallback = acquire(fallback.provider.id, fallback.maxConcurrent);
+    if (releaseFallback === null) {
+      yield event;
+      return;
+    }
+    let failed = false;
+    try {
+      for await (const next of collect(
+        fallback.provider,
+        fallback.config,
+        fallback.upstreamModelId,
+        request,
+        signal,
+        promptTokens,
+      )) {
+        if (next.type === "error") {
+          failed = true;
+          break;
+        }
+        // The hop that answers is the hop that bills: model, price and earnings row all follow it.
+        billed.model = fallback.model;
+        billed.price = fallback.price;
+        billed.providerId = fallback.provider.id;
+        yield next;
+      }
+    } finally {
+      releaseFallback();
+    }
+    if (failed) {
+      yield event;
+      return;
+    }
+    outcome.failoverNote = `primary failed: ${event.message.slice(0, 200)}`;
+    return;
+  }
+}
+
+/**
  * Runs one gateway request. Owns the whole lifecycle: upstream call, SSE translation, billing and
  * the trace row. The trace is written in `finally`, so a client that disconnects mid-stream still
  * leaves a record of the tokens it was served.
  */
 export async function respond(input: GatewayInput): Promise<Response> {
-  const { db, key, model, request, requestId } = input;
+  const { db, key, request, requestId } = input;
   const created = Math.floor(Date.now() / 1000);
   const startedAt = Date.now();
   const promptTokens = estimateTokens(request.messages.map((message) => message.content).join("\n"));
+
+  let released = false;
+  const release = () => {
+    if (released) return;
+    released = true;
+    input.onRelease();
+  };
+
+  // The hop that answers is the hop that bills: failover replaces model, price and provider row.
+  const billed = { model: input.model, price: input.price, providerId: input.providerId };
+
+  const headers = () => ({
+    "x-cortexgate-trace-id": requestId,
+    // The provider that actually served: a failover rewrites this before the body is written.
+    "x-cortexgate-provider": billed.providerId ?? "simulated",
+    ...(billed.providerId ? {} : { "x-cortexgate-simulated": "true" }),
+  });
+
+  // A disabled model never reaches an upstream, so it leaves no trace: nothing was attempted.
+  if (!input.serving) {
+    release();
+    return Response.json(
+      {
+        error: {
+          type: "model_disabled",
+          message: `${input.model.id} is not serving. Enable it on /providers.`,
+        },
+      },
+      { status: 503, headers: headers() },
+    );
+  }
 
   let ttftMs = 0;
   let text = "";
@@ -152,53 +273,74 @@ export async function respond(input: GatewayInput): Promise<Response> {
   // tokens already delivered must still be billed.
   let aborted = false;
   let settled = false;
+  const outcome: { failoverNote: string | null } = { failoverNote: null };
 
   async function settle() {
     if (settled) return;
     settled = true;
-    // Upstream usage is trusted only upward: `message_start` reports `output_tokens: 1` and an
-    // adapter with no usage data reports zeros, so a short or missing count must not under-bill.
-    const tokensIn = Math.max(usage?.promptTokens ?? 0, promptTokens);
-    const tokensOut = Math.max(usage?.completionTokens ?? 0, estimateTokens(text + reasoning));
-    // Cached input bills at the pool rate too; the discount lives upstream, not in this table.
-    // A failed hop is billed at zero, which is the rule the FAQ states: you pay for the attempt
-    // that produced the completion, not for the one that failed.
-    const costMicros = failure
-      ? 0
-      : Math.round((tokensIn * model.poolInMicros + tokensOut * model.poolOutMicros) / 1_000_000);
+    try {
+      // Upstream usage is trusted only upward: `message_start` reports `output_tokens: 1` and an
+      // adapter with no usage data reports zeros, so a short or missing count must not under-bill.
+      const tokensIn = Math.max(usage?.promptTokens ?? 0, promptTokens);
+      const tokensOut = Math.max(usage?.completionTokens ?? 0, estimateTokens(text + reasoning));
+      // A failed hop is billed at zero, which is the rule the FAQ states: you pay for the attempt
+      // that produced the completion, not for the one that failed.
+      const charge = failure ? 0 : costMicros(billed.price, tokensIn, tokensOut);
 
-    // The trace and the charge are one write: a served request must never be billed without a row.
-    await db.transaction(async (tx) => {
-      await tx.insert(traces).values({
-        id: requestId,
-        time: new Date().toISOString().slice(11, 19),
-        recordedAt: new Date(),
-        route: input.routeName,
-        modelId: model.id,
-        pop: input.pop,
-        ttftMs: ttftMs || Math.max(1, Date.now() - startedAt),
-        tokensIn,
-        tokensOut,
-        costMicros,
-        status: failure ? "BLOCKED" : "200 OK",
-        ...(failure
-          ? { note: failure.message.slice(0, 200) }
-          : aborted
-            ? { note: `client disconnected after ${tokensOut} tokens` }
-            : {}),
+      // The trace and the charge are one write: a served request must never be billed without a row.
+      await db.transaction(async (tx) => {
+        await tx.insert(traces).values({
+          id: requestId,
+          time: new Date().toISOString().slice(11, 19),
+          recordedAt: new Date(),
+          route: input.routeName,
+          modelId: billed.model.id,
+          pop: input.pop,
+          ttftMs: ttftMs || Math.max(1, Date.now() - startedAt),
+          tokensIn,
+          tokensOut,
+          costMicros: charge,
+          // Reasoning is counted, never stored: the product promises zero retention of model output.
+          reasoningTokens: Math.max(0, Math.ceil(reasoning.length / 4)),
+          askPct: billed.price.askPct,
+          status: failure ? "BLOCKED" : outcome.failoverNote ? "FAILOVER" : "200 OK",
+          ...(failure
+            ? { note: failure.message.slice(0, 200) }
+            : outcome.failoverNote
+              ? { note: outcome.failoverNote }
+              : aborted
+                ? { note: `client disconnected after ${tokensOut} tokens` }
+                : {}),
+        });
+        await tx
+          .update(apiKeys)
+          .set({ spendMicros: sql`${apiKeys.spendMicros} + ${charge}`, lastUsed: "just now" })
+          .where(eq(apiKeys.id, key.id));
+        // Provider earnings mirror the charge, against the provider that actually served. A
+        // simulated request has no provider row to credit, and a provider/model pair that is not in
+        // the table simply updates nothing.
+        const servingProvider = billed.providerId;
+        if (servingProvider) {
+          await tx
+            .update(gatewayProviderModels)
+            .set({
+              earningsMicros: sql`${gatewayProviderModels.earningsMicros} + ${charge}`,
+              requests: sql`${gatewayProviderModels.requests} + 1`,
+              tokens: sql`${gatewayProviderModels.tokens} + ${tokensIn + tokensOut}`,
+              cachedTokens: sql`${gatewayProviderModels.cachedTokens} + ${usage?.cachedPromptTokens ?? 0}`,
+            })
+            .where(
+              and(
+                eq(gatewayProviderModels.providerId, servingProvider),
+                eq(gatewayProviderModels.modelId, billed.model.id),
+              ),
+            );
+        }
       });
-      await tx
-        .update(apiKeys)
-        .set({ spendMicros: sql`${apiKeys.spendMicros} + ${costMicros}`, lastUsed: "just now" })
-        .where(eq(apiKeys.id, key.id));
-    });
+    } finally {
+      release();
+    }
   }
-
-  const headers = {
-    "x-cortexgate-trace-id": requestId,
-    "x-cortexgate-provider": input.provider?.id ?? "simulated",
-    ...(input.provider ? {} : { "x-cortexgate-simulated": "true" }),
-  };
 
   // Non-streaming caller: aggregate, then answer once. Keeps the [OI] contract for clients that
   // never asked for SSE, even when the upstream only streams.
@@ -207,7 +349,7 @@ export async function respond(input: GatewayInput): Promise<Response> {
     // slices; anything after the first with no id continues the call before it.
     const toolCalls: { id: string; name: string; arguments: string }[] = [];
     try {
-      for await (const event of collect(input, promptTokens)) {
+      for await (const event of serve(input, promptTokens, billed, outcome)) {
         if (event.type === "text") text += event.text;
         else if (event.type === "reasoning") reasoning += event.text;
         else if (event.type === "usage") usage = mergeUsage(usage, event);
@@ -234,7 +376,7 @@ export async function respond(input: GatewayInput): Promise<Response> {
     if (failure) {
       return Response.json(
         { error: { type: "upstream_error", message: failure.message } },
-        { status: failure.status, headers },
+        { status: failure.status, headers: headers() },
       );
     }
     return Response.json(
@@ -242,7 +384,7 @@ export async function respond(input: GatewayInput): Promise<Response> {
         id: `chatcmpl_${requestId.slice(4)}`,
         object: "chat.completion",
         created,
-        model: model.id,
+        model: billed.model.id,
         choices: [
           {
             index: 0,
@@ -270,7 +412,7 @@ export async function respond(input: GatewayInput): Promise<Response> {
             (usage?.completionTokens ?? estimateTokens(text + reasoning)),
         },
       },
-      { headers },
+      { headers: headers() },
     );
   }
 
@@ -282,7 +424,7 @@ export async function respond(input: GatewayInput): Promise<Response> {
           chatChunk({
             id: `chatcmpl_${requestId.slice(4)}`,
             created,
-            model: model.id,
+            model: billed.model.id,
             delta,
             finishReason,
           }),
@@ -290,8 +432,12 @@ export async function respond(input: GatewayInput): Promise<Response> {
 
       chunk({ role: "assistant", content: "" });
 
+      // Parallel calls stream as interleaved fragments keyed by `index`; each keeps its own slot so
+      // the client can rebuild them, and the id/name ride only the frame that opens a call.
+      const toolCalls = new Map<number, { id: string; name: string; arguments: string }>();
+
       try {
-        for await (const event of collect(input, promptTokens)) {
+        for await (const event of serve(input, promptTokens, billed, outcome)) {
           if (input.signal.aborted) {
             aborted = true;
             break;
@@ -308,18 +454,31 @@ export async function respond(input: GatewayInput): Promise<Response> {
               // [OI] clients ignore unknown delta keys; the playground renders this one.
               chunk({ reasoning_content: event.text });
               break;
-            case "tool_call":
-              chunk({
-                tool_calls: [
-                  {
-                    index: 0,
-                    id: event.id,
-                    type: "function",
-                    function: { name: event.name, arguments: event.arguments },
-                  },
-                ],
-              });
+            case "tool_call": {
+              const index = event.index ?? 0;
+              const call = toolCalls.get(index);
+              if (call) {
+                call.arguments += event.arguments;
+                chunk({
+                  tool_calls: [
+                    { index, type: "function", function: { arguments: event.arguments } },
+                  ],
+                });
+              } else {
+                toolCalls.set(index, { id: event.id, name: event.name, arguments: event.arguments });
+                chunk({
+                  tool_calls: [
+                    {
+                      index,
+                      id: event.id,
+                      type: "function",
+                      function: { name: event.name, arguments: event.arguments },
+                    },
+                  ],
+                });
+              }
               break;
+            }
             case "usage":
               usage = mergeUsage(usage, event);
               break;
@@ -345,7 +504,7 @@ export async function respond(input: GatewayInput): Promise<Response> {
           id: `chatcmpl_${requestId.slice(4)}`,
           object: "chat.completion.chunk",
           created,
-          model: model.id,
+          model: billed.model.id,
           choices: [],
           usage: {
             prompt_tokens: usage?.promptTokens ?? promptTokens,
@@ -376,7 +535,9 @@ export async function respond(input: GatewayInput): Promise<Response> {
 
   return new Response(stream, {
     headers: {
-      ...headers,
+      // Headers are flushed before the first upstream event, so a mid-stream failover cannot rename
+      // them; the chunk bodies carry the model that actually served.
+      ...headers(),
       "content-type": "text/event-stream; charset=utf-8",
       "cache-control": "no-cache, no-transform",
       connection: "keep-alive",

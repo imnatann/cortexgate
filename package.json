@@ -11,7 +11,11 @@
     "db:migrate": "drizzle-kit migrate",
     "db:seed": "node --env-file-if-exists=.env --env-file-if-exists=.env.local --import tsx lib/db/seed.ts",
     "db:up": "$(brew --prefix postgresql@17)/bin/pg_ctl -D .pgdata -o \"-p 5433 -k /tmp -c listen_addresses=127.0.0.1\" -l .pgdata/server.log start",
-    "db:down": "$(brew --prefix postgresql@17)/bin/pg_ctl -D .pgdata stop"
+    "db:down": "$(brew --prefix postgresql@17)/bin/pg_ctl -D .pgdata stop",
+    "db:dump": "bash scripts/db-dump.sh",
+    "db:restore": "bash scripts/db-restore.sh",
+    "test": "node --import tsx --test tests/*.test.mts",
+    "test:db": "node --env-file-if-exists=.env --import tsx --test tests/integration/*.test.mts"
   },
   "dependencies": {
     "drizzle-orm": "^0.45.4",

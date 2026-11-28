@@ -2,10 +2,11 @@
 
 Pay-as-you-go multi-LLM gateway and pooled inference marketplace, built as a Next.js 16 App Router
 site. Every metric, rate, balance, key and trace is a typed fixture in `lib/data.ts` — except the
-twelve data routes, which can optionally read Postgres; every other interaction is local React
-state. This is a concept interface, not a billing system: no payment rail, no auth provider, and no
-live model call unless an upstream credential is configured. The gateway endpoint really streams
-SSE; see below.
+twelve data routes, which can optionally read Postgres, and the console's write forms (combos, keys,
+publisher node state, wallet deposits), which write it. This is a concept interface, not a payment
+system: fiat rails are disabled and there is no auth in front of the console, although the gateway
+endpoint authenticates API keys by hash and calls a real upstream when a credential is configured.
+The gateway endpoint really streams SSE; see below.
 
 Status: builds green. `npm run typecheck` and `npm run build` both exit 0 and the build renders
 25 routes (12 prerendered, 13 dynamic). The app needs nothing on the machine besides Node.
@@ -43,7 +44,8 @@ Everything else — scalar aggregates (`balanceUsd`, `publisherKpi`, `statusHead
 `keysSpendTotal` and friends) and the chart series — stays a typed fixture in `lib/data.ts`, because
 none of them is a row in any table. `traceWaterfall` is the one exception worth naming: it describes
 a single request by id and is used only when that request is present in `traces`. There is still no
-auth, no payment rail and no live model call unless a provider credential is configured.
+auth in front of the console, no payment rail and no live model call unless a provider credential is
+configured.
 
 `DATABASE_URL` is the only variable this path needs, and it is read at request time, so the build
 needs no secret. The twelve data routes read server-side and are `force-dynamic`; the other twelve
@@ -57,13 +59,15 @@ show a balance that disagrees with `/wallet`.
 npm run db:generate   # drizzle-kit generate: write SQL from lib/db/schema.ts into drizzle/
 npm run db:migrate    # drizzle-kit migrate: apply pending migrations (needs DATABASE_URL)
 npm run db:seed       # load the fixtures into all fourteen tables (needs DATABASE_URL)
+npm run db:dump       # pg_dump the cluster into backups/cortexgate-<utc>.sql
+npm run db:restore -- backups/cortexgate-<utc>.sql   # restore that dump (overwrites rows)
 ```
 
 ## Gateway endpoint
 
-`POST /api/v1/chat/completions` is the one route that writes. It resolves a combo slug or a model id,
-bills the request at that model's pool rates, records a `traces` row, and adds the charge to the
-key's `spend_micros`.
+`POST /api/v1/chat/completions` is the API write path. It resolves a combo slug or a model id, bills
+the request at the resolved price (ask rate when one is set, otherwise the pool rate), records a
+`traces` row, and adds the charge to the key's `spend_micros` — all in one transaction.
 
 ```bash
 curl -N -X POST localhost:3000/api/v1/chat/completions \
@@ -84,6 +88,30 @@ The response also carries `x-cortexgate-trace-id` and `x-cortexgate-provider`, p
 Without `stream: true` the same events are aggregated into one JSON `chat.completion` body with
 `usage`. That holds even when the upstream only streams: the collector drains its SSE stream and
 answers once, so a non-streaming caller never needs a second request shape.
+
+### Billing and enforcement
+
+`lib/providers/billing.ts` owns the price. An ask percentage is a discount off the official list
+price, so a request billed at ask costs `list × (1 − askPct/100)`; with no ask it bills at the pool
+rate the model row carries. A per-model ask on `gateway_provider_models` wins over the provider's
+`gateway_providers.ask_pct`, and an out-of-range value falls back to pool rather than making a model
+free. The trace records the applied discount in `ask_pct` (`null` when billing at pool), so a charge
+can be recomputed from its row.
+
+Three enforcement paths sit between the request and the upstream:
+
+- **Serving gate.** A model whose `serving` flag is false returns 503 `model_disabled` before any
+  upstream call and before any trace row exists.
+- **Concurrency.** `lib/providers/concurrency.ts` counts in-flight requests per provider in-process
+  and refuses with 429 `concurrency_limit` and `retry-after: 1` when the provider is at its
+  `maxConcurrent`. It does not queue; the caller retries. The count is per process, not per fleet.
+- **Failover.** When a combo's second step names a model that a configured provider serves, a
+  primary upstream error triggers exactly one attempt on that fallback. The trace then reads
+  `FAILOVER`, names the fallback model, and carries a note with the primary's error. If both fail,
+  the pair bills zero and the trace reads `BLOCKED`.
+
+Reasoning tokens are counted into `traces.reasoning_tokens` (estimated from the delivered text,
+which itself is not stored).
 
 The request appears at the top of `/logs` and `/dashboard` immediately, and the key's spend moves on
 `/keys`. The trace is written in a `finally`, so a client that disconnects mid-stream still leaves
@@ -137,10 +165,14 @@ account's credential beats `<PREFIX>_API_KEY`. The loader also returns a `missin
 exist on purpose: `loadProviderSettings()` is page-safe and hands the UI only masked credentials,
 while `resolveConfig(adapter)` is called by the gateway route and returns the real key.
 
-**Security limit, stated plainly:** credentials are stored in plaintext in Postgres. The UI only ever
-receives a mask — the first six and last four characters, dots for anything ten characters or
-shorter — and the real value is read server-side on each request. `/providers` sits behind no auth,
-so this is a local concept app: do not paste a real key into it.
+**Credential storage.** Set `CORTEXGATE_SECRET` and every credential is sealed with AES-256-GCM
+before it reaches Postgres (`enc:v1:` prefix) and opened server-side only when a request needs it.
+Unset, the value is stored in plaintext. The UI always receives a mask — the first six and last four
+characters, dots for anything ten characters or shorter — and the real value never leaves the
+server. What the secret does not protect: there is no auth in front of `/providers` or any other
+console page, a running process that holds the variable can decrypt anything it can read, and
+rotating the secret makes existing sealed rows unreadable with no re-seal path. Everything else in
+the database — traces, spend, account labels — stays plaintext.
 
 ### Adding a provider
 
@@ -163,22 +195,24 @@ What it refuses, and why:
 | Case | Status | Reason |
 |---|---|---|
 | No `DATABASE_URL` | 503 | A request that is not recorded as a trace is not a request this build can honour |
-| Key prefix not in `api_keys` | 401 | |
+| Key missing, or its SHA-256 hash matches no `api_keys.key_hash` | 401 | Keys are verified by hash, never by display prefix |
 | Key not scoped to that route | 403 | `allowedRoutes` must contain the slug, the model id, or `All models` |
-| `spend + cost` over the cap | 402 | The check is a pre-flight estimate: prompt tokens are estimated at 4 characters each and the output side assumes `max_tokens` (default 1024). The real charge comes from upstream-reported usage, so a request can finish slightly over the cap |
+| `spend + cost` over the cap | 402 | The check is a pre-flight estimate at the resolved ask rate: prompt tokens are estimated at 4 characters each and the output side assumes `max_tokens` (default 1024). The real charge comes from upstream-reported usage, so a request can finish slightly over the cap |
 | Unknown model or combo | 404 | |
+| Model not serving | 503 | `model_disabled`; no upstream call, no trace |
+| Provider at `maxConcurrent` | 429 | `concurrency_limit`, `retry-after: 1`; the limiter is per process and does not queue |
 | Pinned provider known but unconfigured | 503 | `provider_unavailable`; the message names the `<PREFIX>_BASE_URL`/`<PREFIX>_API_KEY` pair it would otherwise read |
 | Pinned provider id unknown | 400 | The body lists the known ids |
 
-Three limits worth stating plainly. **Streaming is real; the completion text is still simulated when
+Two limits worth stating plainly. **Streaming is real; the completion text is still simulated when
 no provider is configured.** With no base URL and credential from either a database row or the env
 pair, no upstream is reachable, so the body is a fixed reply split into word-sized deltas and the
-`x-cortexgate-simulated` header says so. **The key check is a demo boundary, not authentication**:
-keys are seeded as display prefixes such as `sk-cg-1c77...8d3b`, so any token beginning one of them
-is accepted; real keys need a hash column first. **Only one hop is billed**: a combo resolves to its
-PRIMARY step, and no failover is attempted, so the trace never shows the `FAILOVER` status the
-seeded rows demonstrate. A failed hop bills zero, which is why a `BLOCKED` trace can sit beside a
-non-zero attempt count.
+`x-cortexgate-simulated` header says so. **The key check is a hash comparison, but there is no auth
+in front of the console**: `Authorization: Bearer <secret>` is SHA-256 hashed and matched against
+`api_keys.key_hash`, so a display prefix no longer admits anyone. The remaining gap is the operator
+surface — `/providers`, `/keys` and the rest are open pages that can write the same tables.
+
+A failed hop bills zero, which is why a `BLOCKED` trace can sit beside a non-zero attempt count.
 
 ### Provisioning (local)
 
@@ -292,10 +326,15 @@ lib/
   format.ts              usd, compactTokens, ms, pct, shortHash, classNames
   seo.ts                 SITE_URL, SITE_NAME, absoluteUrl, pageMetadata
   themes.ts              the five-theme registry
+  crypto.ts              seal/open provider credentials (AES-256-GCM) under CORTEXGATE_SECRET
   providers/             adapters: types, sse, openai, anthropic, responses, registry, gateway;
-                         settings.ts resolves config DB-first with env fallback and masks credentials
-  db/                    schema.ts (fourteen tables), map.ts, queries.ts, seed.ts
-drizzle/                 0000_sharp_shockwave.sql … 0003_broad_orphan.sql plus meta/
+                         settings.ts resolves config DB-first with env fallback and masks credentials;
+                         billing.ts (ask price), concurrency.ts (per-process limiter), oauth.ts (device flow)
+  db/                    schema.ts (fourteen tables), map.ts, queries.ts, keys.ts (hash/verify), seed.ts
+tests/                   *.test.mts unit suites; integration/*.test.mts need DATABASE_URL
+scripts/                 db-dump.sh, db-restore.sh
+docs/screenshots/        85 themed full-page captures and their README
+drizzle/                 0000_sharp_shockwave.sql … 0004_jazzy_marvel_boy.sql plus meta/
 drizzle.config.ts        drizzle-kit config, reads DATABASE_URL
 public/
   AGENTS.md              agent brief served at /AGENTS.md
@@ -383,8 +422,10 @@ script and Next inline chunks, `frame-ancestors 'none'`), `X-Frame-Options: DENY
 
 ## Simulated behavior
 
-Deposits, OAuth, key rotation, failover tests and playground completions are local simulations,
-labelled as such in context. No request leaves the page.
+Playground completions and key rotation are local simulations, labelled as such in context. Combos,
+key creation/revocation, publisher node pause/resume and wallet deposits write Postgres through
+server actions; CodeBuddy sign-in uses its documented device flow. No request leaves the page except
+the gateway's upstream call and that sign-in.
 
 ## Agent-facing files
 
@@ -405,10 +446,26 @@ Two published files exist for automated visitors, distinct from the internal con
 | `DESIGN.md` | Original brief and dials. Historical context |
 | `AGENTS.md` | Operating contract for coding agents: stack, routes, rules, gates, conventions |
 | `PROGRESS.md` | Dated build log, verification results, open items |
+| `docs/screenshots/` | 85 full-page captures (17 routes x 5 themes) and an index README |
 
 Known drift: `CONSOLE_SPEC.md` section 1 still lists two themes and the retired `cg-theme` key.
 `THEME_SPEC.md` owns palettes and wins; do not copy that section. `AGENT_CONTRACT.md` also still
 says "Daylight and Graphite" where all five themes work.
+
+## Testing
+
+Two suites, both on the built-in `node:test` runner:
+
+```bash
+npm test        # five unit suites, 26 tests: adapters, billing, concurrency, keys, SSE
+npm run test:db # two integration suites, 5 tests, against DATABASE_URL; skipped when unset
+```
+
+`npm test` needs no database: it covers ask-price resolution and cost arithmetic, the in-process
+limiter, the adapter translators, SSE framing, and key hashing. `npm run test:db` exercises the real
+schema through `pg` — seeded key verification, provider settings and config resolution, and the
+gateway's trace/key-spend transaction rolling back cleanly — and skips every test when
+`DATABASE_URL` is absent.
 
 ## Verification
 
@@ -416,12 +473,14 @@ says "Daylight and Graphite" where all five themes work.
 |---|---|---|
 | `npm run typecheck` | exit 0, no errors | 0 |
 | `npm run build` | exit 0, 25 routes (12 static, 13 dynamic) | 0, 25 routes |
+| `npm test` | 26 tests pass | 26 |
+| `npm run test:db` | 5 tests pass against the local cluster | 5 |
 | Browser sweep | 5 themes x 17 pages x 4 viewports: no overflow, one `h1`, no leaked radius, no console errors | 340 cells, 0 findings |
 | Route smoke | every page and metadata route responds 200, unknown path 404 | pass |
 
 ## Not included
 
-No payment processing, no auth provider, no analytics, no test suite and no container dependency.
-The server-side paths are the optional console read in `lib/db/queries.ts` and the gateway
-endpoint's upstream calls in `lib/providers/`; everything else is local state. The retired
-knowledge-graph stack is not part of this project; see `PROGRESS.md` for that history.
+No payment processing, no auth provider, no analytics and no container dependency. Server-side paths
+are the optional console read in `lib/db/queries.ts`, the server actions that write combos, keys,
+publisher nodes and deposits, and the gateway endpoint's upstream calls in `lib/providers/`. The
+retired knowledge-graph stack is not part of this project; see `PROGRESS.md` for that history.

@@ -1,0 +1,2 @@
+ALTER TABLE "ledger_entries" ADD COLUMN "recorded_at" timestamp with time zone DEFAULT now() NOT NULL;--> statement-breakpoint
+UPDATE "ledger_entries" SET "recorded_at" = "date"::timestamptz WHERE "date" ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}';

@@ -1,15 +1,26 @@
 "use client";
 
-import { useCallback, useMemo, useRef, useState, type FormEvent } from "react";
+import {
+  Fragment,
+  useActionState,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+} from "react";
 import ConsoleShell from "@/components/console/ConsoleShell";
 import type { EdgeBadge } from "@/lib/db/queries";
 import Modal from "@/components/ui/Modal";
 import ComboList, { type LibraryCombo } from "@/components/combos/ComboList";
 import ChainEditor, {
   blendRates,
+  roleLabel,
   type ChainStep,
   type EditorNotice,
 } from "@/components/combos/ChainEditor";
+import { saveCombo } from "@/app/combos/actions";
 import PolicyGrid, {
   DEFAULT_POLICY,
   hedgeError,
@@ -26,6 +37,7 @@ function toLibrary(combo: Combo): LibraryCombo {
     slug: combo.slug,
     name: combo.name,
     status: combo.status,
+    description: combo.description,
     volumePerWeek: combo.volumePerWeek,
     avgDiscountPct: combo.avgDiscountPct,
     steps: combo.steps.map((step, index) => ({
@@ -74,7 +86,39 @@ export default function CombosStudio({
   const [newTemplate, setNewTemplate] = useState(initialLibrary[0]?.id ?? "");
   const [newError, setNewError] = useState<string | null>(null);
   const extraRef = useRef(0);
+  const saveFormRef = useRef<HTMLFormElement>(null);
+  const submittedRef = useRef<{ id: string; steps: ChainStep[]; policy: PolicyState } | null>(null);
+  const [saveState, saveAction] = useActionState(saveCombo, null);
   const closeModal = useCallback(() => setModalOpen(false), []);
+
+  // The saved chain now lives in the database; mirror it locally so the dirty marker is truthful.
+  useEffect(() => {
+    const submitted = submittedRef.current;
+    if (saveState === null || !submitted) return;
+    submittedRef.current = null;
+    setTestResult(null);
+    if (saveState !== "saved") {
+      setNotice({ tone: "warn", title: "Combo not saved", body: saveState });
+      return;
+    }
+    setLibrary((current) =>
+      current.map((combo) =>
+        combo.id === submitted.id
+          ? {
+              ...combo,
+              steps: submitted.steps,
+              avgDiscountPct: blendRates(submitted.steps, modelById).discount,
+            }
+          : combo,
+      ),
+    );
+    setSavedPolicies((current) => ({ ...current, [submitted.id]: submitted.policy }));
+    setNotice({
+      tone: "success",
+      title: "Changes saved",
+      body: "Combo saved to this workspace.",
+    });
+  }, [saveState, modelById]);
 
   const selected = library.find((combo) => combo.id === selectedId) ?? library[0];
   if (!selected) {
@@ -195,22 +239,12 @@ export default function CombosStudio({
 
   function handleSave() {
     if (invalid) return;
-    const discount = blendRates(chain, modelById).discount;
-    const snapshot = chain.map((step) => ({ ...step }));
-    setLibrary((current) =>
-      current.map((combo) =>
-        combo.id === selected.id
-          ? { ...combo, steps: snapshot, avgDiscountPct: discount }
-          : combo,
-      ),
-    );
-    setSavedPolicies((current) => ({ ...current, [selected.id]: { ...policy } }));
-    setNotice({
-      tone: "success",
-      title: "Changes saved",
-      body: "Combo saved to this workspace.",
-    });
-    setTestResult(null);
+    submittedRef.current = {
+      id: selected.id,
+      steps: chain.map((step) => ({ ...step })),
+      policy: { ...policy },
+    };
+    saveFormRef.current?.requestSubmit();
   }
 
   function handleDiscard() {
@@ -281,6 +315,7 @@ export default function CombosStudio({
       slug,
       name,
       status: "active",
+      description: "",
       volumePerWeek: 0,
       avgDiscountPct: blendRates(steps, modelById).discount,
       steps,
@@ -328,23 +363,43 @@ export default function CombosStudio({
           />
         </div>
         <div className={styles.detail}>
-          <ChainEditor
-            models={models}
-            modelById={modelById}
-            slug={selected.slug}
-            steps={chain}
-            dirty={dirty}
-            invalid={invalid}
-            notice={notice}
-            testResult={testResult}
-            onModelChange={handleModelChange}
-            onMove={handleMove}
-            onRemove={handleRemove}
-            onAdd={handleAdd}
-            onSave={handleSave}
-            onDiscard={handleDiscard}
-            onTestFailover={handleTestFailover}
-          />
+          <form ref={saveFormRef} action={saveAction}>
+            <input type="hidden" name="comboId" value={selected.id} />
+            <input type="hidden" name="slug" value={selected.slug} />
+            <input type="hidden" name="name" value={selected.name} />
+            <input type="hidden" name="status" value={selected.status} />
+            <input type="hidden" name="description" value={selected.description} />
+            {chain.map((step, index) => (
+              <Fragment key={step.uid}>
+                <input type="hidden" name="stepModelId" value={step.modelId} />
+                <input type="hidden" name="stepRole" value={roleLabel(index)} />
+                <input type="hidden" name="stepTrigger" value={step.trigger} />
+                <input type="hidden" name="stepCache" value={step.cache} />
+                <input
+                  type="hidden"
+                  name="stepRate"
+                  value={String(modelById[step.modelId]?.poolIn ?? 0)}
+                />
+              </Fragment>
+            ))}
+            <ChainEditor
+              models={models}
+              modelById={modelById}
+              slug={selected.slug}
+              steps={chain}
+              dirty={dirty}
+              invalid={invalid}
+              notice={notice}
+              testResult={testResult}
+              onModelChange={handleModelChange}
+              onMove={handleMove}
+              onRemove={handleRemove}
+              onAdd={handleAdd}
+              onSave={handleSave}
+              onDiscard={handleDiscard}
+              onTestFailover={handleTestFailover}
+            />
+          </form>
           <PolicyGrid slug={selected.slug} policy={policy} onChange={handlePolicyChange} />
         </div>
       </div>

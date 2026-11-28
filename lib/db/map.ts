@@ -177,6 +177,8 @@ export function toTraceRow(trace: Trace): typeof traces.$inferInsert {
     tokensOut: trace.tokensOut,
     costMicros: toMicros(trace.cost),
     status: trace.status,
+    reasoningTokens: trace.reasoningTokens ?? 0,
+    askPct: trace.askPct ?? null,
     note: trace.note ?? null,
   };
 }
@@ -193,6 +195,8 @@ export function toTrace(row: typeof traces.$inferSelect): Trace {
     tokensOut: row.tokensOut,
     cost: fromMicros(row.costMicros),
     status: row.status,
+    ...(row.reasoningTokens === 0 ? {} : { reasoningTokens: row.reasoningTokens }),
+    ...(row.askPct === null ? {} : { askPct: row.askPct }),
     note: row.note ?? undefined,
   };
 }
@@ -201,6 +205,8 @@ export function toLedgerRow(entry: LedgerRow): typeof ledgerEntries.$inferInsert
   return {
     id: entry.id,
     date: entry.date,
+    // Anchor the display date to an instant so the ordering column is deterministic across seeds.
+    recordedAt: new Date(`${entry.date.slice(0, 10)}T${entry.date.slice(11, 16) || "00:00"}Z`),
     type: entry.type,
     rail: entry.rail,
     reference: entry.reference,
@@ -328,6 +334,7 @@ export function toKeyRow(key: ApiKeyRow): typeof apiKeys.$inferInsert {
     id: key.id,
     name: key.name,
     prefix: key.prefix,
+    keyHash: null,
     allowedRoutes: key.allowedRoutes,
     spendMicros: toMicros(key.spend),
     capMicros: toMicros(key.cap),

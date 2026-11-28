@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
 import {
@@ -50,6 +51,9 @@ if (!url) {
 
 const pool = new Pool({ connectionString: url, max: 1 });
 const db = drizzle({ client: pool });
+
+/** The demo secret for a seeded key. Public by design: this is a concept app, not a service. */
+export const demoSecret = (keyId: string) => `sk-cg-demo-${keyId.replace(/_/g, "-")}`;
 
 const stepRows = COMBOS.flatMap((combo) =>
   combo.steps.flatMap((step, position) => toComboStepRow(combo.id, position, step)),
@@ -155,7 +159,14 @@ async function main() {
     await tx.insert(pops).values(POPS.map(toPopRow));
     await tx.insert(statusRegions).values(STATUS_REGIONS.map(toStatusRegionRow));
     await tx.insert(policyRows).values(POLICY_ROWS.map(toPolicyRow));
-    await tx.insert(apiKeys).values(KEY_ROWS.map(toKeyRow));
+    // Demo keys get a documented secret so the curl examples work; the secret is derived, not
+    // stored, and verification is a hash comparison like any other key.
+    await tx.insert(apiKeys).values(
+      KEY_ROWS.map((key) => ({
+        ...toKeyRow(key),
+        keyHash: createHash("sha256").update(demoSecret(key.id)).digest("hex"),
+      })),
+    );
     await tx.insert(gatewayProviders).values(GATEWAY_PROVIDER_ROWS);
     await tx.insert(gatewayAccounts).values(GATEWAY_ACCOUNT_ROWS);
     await tx.insert(gatewayProviderModels).values(GATEWAY_MODEL_ROWS);
