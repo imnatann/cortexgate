@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useState } from "react";
 import CopyButton from "@/components/ui/CopyButton";
+import { useEnvironment } from "@/components/ui/EnvironmentContext";
 import InlineNotice from "@/components/ui/InlineNotice";
 import StatusChip from "@/components/ui/StatusChip";
 import type { Model } from "@/lib/data";
@@ -13,6 +14,7 @@ interface TopUpTerminalProps {
   action: (formData: FormData) => void;
   pending: boolean;
   credited: boolean;
+  errorMessage?: string | null;
 }
 
 type Phase = "idle" | "pending" | "credited";
@@ -40,7 +42,6 @@ interface RailGroup {
 
 const PRESET_AMOUNTS = [5, 25, 100, 500];
 const MIN_AMOUNT = 5;
-const MAX_AMOUNT = 10000;
 const IDR_PER_USD = 16200;
 
 const RAIL_GROUPS: RailGroup[] = [
@@ -210,7 +211,11 @@ export default function TopUpTerminal({
   action,
   pending,
   credited,
+  errorMessage,
 }: TopUpTerminalProps) {
+  const envSummary = useEnvironment();
+  const maxAmount = envSummary.maxDepositUsd;
+  const visiblePresets = PRESET_AMOUNTS.filter((value) => value <= maxAmount);
   const [preset, setPreset] = useState(25);
   const [custom, setCustom] = useState("");
   const [railCategory, setRailCategory] = useState<RailCategory>("usdc");
@@ -236,10 +241,10 @@ export default function TopUpTerminal({
   const parsedCustom = custom.trim() === "" ? null : Number(custom);
   const customInvalid =
     parsedCustom !== null &&
-    (!Number.isFinite(parsedCustom) || parsedCustom < MIN_AMOUNT || parsedCustom > MAX_AMOUNT);
+    (!Number.isFinite(parsedCustom) || parsedCustom < MIN_AMOUNT || parsedCustom > maxAmount);
   const amount = customInvalid ? 0 : parsedCustom ?? preset;
   const amountValid =
-    Number.isFinite(amount) && amount >= MIN_AMOUNT && amount <= MAX_AMOUNT;
+    Number.isFinite(amount) && amount >= MIN_AMOUNT && amount <= maxAmount;
   const phase: Phase = pending ? "pending" : credited && !dismissed ? "credited" : "idle";
   const locked = phase !== "idle";
   const canConfirm = amountValid && phase === "idle";
@@ -286,7 +291,7 @@ export default function TopUpTerminal({
           Select amount
         </p>
         <div className={styles.amountRow} role="group" aria-label="Preset amounts">
-          {PRESET_AMOUNTS.map((value) => {
+          {visiblePresets.map((value) => {
             const active = custom.trim() === "" && preset === value;
             return (
               <button
@@ -319,7 +324,7 @@ export default function TopUpTerminal({
                 type="number"
                 inputMode="decimal"
                 min={MIN_AMOUNT}
-                max={MAX_AMOUNT}
+                max={maxAmount}
                 step="1"
                 placeholder="25"
                 value={custom}
@@ -331,11 +336,11 @@ export default function TopUpTerminal({
             </span>
             {customInvalid ? (
               <span className={styles.errorText} id={customErrorId}>
-                Enter an amount between $5 and $10,000.
+                Enter an amount between $5 and ${maxAmount.toLocaleString("en-US")}.
               </span>
             ) : (
               <span className={styles.fieldHint}>
-                Minimum $5, maximum $10,000. Leave blank to use a preset.
+                Minimum $5, maximum ${maxAmount.toLocaleString("en-US")}. Leave blank to use a preset.
               </span>
             )}
           </div>
@@ -562,6 +567,12 @@ export default function TopUpTerminal({
             title={phase === "credited" ? "Deposit credited" : "Settlement in progress"}
           >
             {PHASE_TEXT[phase]}
+          </InlineNotice>
+        ) : null}
+
+        {phase === "idle" && errorMessage && !dismissed ? (
+          <InlineNotice tone="warn" title="Deposit rejected">
+            {errorMessage}
           </InlineNotice>
         ) : null}
 

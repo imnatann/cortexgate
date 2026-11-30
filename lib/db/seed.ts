@@ -28,6 +28,7 @@ import {
 } from "./map";
 import { hashPassword } from "../auth";
 import { seal } from "../crypto";
+import { assertDatabaseMatchesEnv, getRuntimeEnv } from "../env";
 import {
   apiKeys,
   auditLogs,
@@ -53,6 +54,19 @@ import {
 const url = process.env.DATABASE_URL;
 if (!url) {
   console.error("DATABASE_URL is not set");
+  process.exit(1);
+}
+
+const runtimeEnv = getRuntimeEnv();
+if (runtimeEnv === "production" && process.env.CONFIRM_PROD_SEED !== "yes") {
+  console.error(
+    "BLOCKED: db:seed overwrites every table and cannot run in production unless CONFIRM_PROD_SEED=yes.",
+  );
+  process.exit(1);
+}
+const dbCheck = assertDatabaseMatchesEnv(url, runtimeEnv);
+if (!dbCheck.ok) {
+  console.error(`BLOCKED: ${dbCheck.reason}`);
   process.exit(1);
 }
 

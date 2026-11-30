@@ -2,6 +2,7 @@ import { and, asc, eq, ne, sql } from "drizzle-orm";
 import { open, seal } from "@/lib/crypto";
 import type { EgressIpMode, IpStrategy } from "@/lib/data";
 import { getDb } from "@/lib/db/queries";
+import { isUpstreamHostAllowedInStaging } from "@/lib/env";
 import {
   egressIps,
   gatewayAccounts,
@@ -304,6 +305,9 @@ async function resolveCredential(
   if (account.expiresAt.getTime() - Date.now() > REFRESH_SKEW_MS) return stored;
   // Nothing to refresh with: leave `status` alone, the token may still be valid.
   if (account.refreshToken === null) return stored;
+
+  // Staging guardrail: do not rotate live OAuth tokens unless the upstream host is permitted.
+  if (!isUpstreamHostAllowedInStaging(baseUrl).allowed) return stored;
 
   const db = getDb();
   if (!db) return stored;

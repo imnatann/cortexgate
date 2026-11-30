@@ -15,6 +15,12 @@
     "db:dump": "bash scripts/db-dump.sh",
     "db:restore": "bash scripts/db-restore.sh",
     "db:reseal": "node --env-file-if-exists=.env --import tsx scripts/db-reseal.ts",
+    "staging:check": "node --env-file-if-exists=.env.staging --import tsx scripts/staging-check.ts",
+    "staging:setup": "node --env-file-if-exists=.env.staging --import tsx scripts/staging-setup.ts",
+    "staging:reset": "node --env-file-if-exists=.env.staging --import tsx scripts/staging-setup.ts --reset",
+    "staging:dev": "node --env-file-if-exists=.env.staging --import tsx scripts/staging-run.ts dev",
+    "staging:build": "node --env-file-if-exists=.env.staging --import tsx scripts/staging-run.ts build",
+    "staging:start": "node --env-file-if-exists=.env.staging --import tsx scripts/staging-run.ts start",
     "test": "node --import tsx --test tests/*.test.mts",
     "test:db": "node --env-file-if-exists=.env --import tsx --test --test-concurrency=1 tests/integration/*.test.mts",
     "test:e2e": "node --env-file-if-exists=.env --import tsx --test --test-concurrency=1 tests/e2e/*.test.mts"

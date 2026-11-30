@@ -2,6 +2,7 @@ import { eq, sql } from "drizzle-orm";
 import { upstreamBreakers } from "@/lib/circuit-breaker";
 import { apiKeys, traces } from "@/lib/db/schema";
 import { type getDb } from "@/lib/db/queries";
+import { getRuntimeEnv, getStagingUpstreamMode, isStaging, isUpstreamHostAllowedInStaging } from "@/lib/env";
 import { logStructured, recordGatewayOutcome, recordLatency } from "@/lib/observability";
 import { enqueueJob } from "@/lib/queue";
 import { costMicros, type Price } from "./billing";
@@ -116,6 +117,22 @@ async function* collect(
     return;
   }
 
+  const { url, init } = provider.buildRequest(upstreamModelId, request, config);
+  const stagingGuard = isUpstreamHostAllowedInStaging(url);
+  if (!stagingGuard.allowed) {
+    if (stagingGuard.mode === "simulated") {
+      yield* simulatedEvents(promptTokens);
+      return;
+    }
+    yield {
+      type: "error",
+      status: 503,
+      kind: "staging_upstream_blocked",
+      message: stagingGuard.reason ?? "Blocked by staging upstream allowlist policy.",
+    };
+    return;
+  }
+
   if (!upstreamBreakers.canPass(provider.id)) {
     yield {
       type: "error",
@@ -125,8 +142,6 @@ async function* collect(
     };
     return;
   }
-
-  const { url, init } = provider.buildRequest(upstreamModelId, request, config);
   const timeoutMs = Math.max(1_000, DEFAULT_UPSTREAM_TIMEOUT_MS);
   const hedgeController = new AbortController();
   let timedOutReason: string | null = null;
@@ -389,11 +404,17 @@ export async function respond(input: GatewayInput): Promise<Response> {
     egressIpLabel: input.egressIpLabel ?? null,
   };
 
+  const runtimeEnv = getRuntimeEnv();
+  const upstreamMode = getStagingUpstreamMode(runtimeEnv);
+  const stagingSimulated = isStaging(runtimeEnv) && upstreamMode === "simulated";
+
   const headers = () => ({
     "x-cortexgate-trace-id": requestId,
+    "x-cortexgate-env": runtimeEnv,
+    "x-cortexgate-upstream-mode": upstreamMode,
     // The provider that actually served: a failover rewrites this before the body is written.
     "x-cortexgate-provider": billed.providerId ?? "simulated",
-    ...(billed.providerId ? {} : { "x-cortexgate-simulated": "true" }),
+    ...(billed.providerId && !stagingSimulated ? {} : { "x-cortexgate-simulated": "true" }),
   });
 
   // A disabled model never reaches an upstream, so it leaves no trace: nothing was attempted.
@@ -475,7 +496,9 @@ export async function respond(input: GatewayInput): Promise<Response> {
               ? { note: outcome.failoverNote }
               : aborted
                 ? { note: `client disconnected after ${tokensOut} tokens` }
-                : {}),
+                : stagingSimulated
+                  ? { note: "[staging:simulated] upstream intercepted locally" }
+                  : {}),
         });
         await tx
           .update(apiKeys)

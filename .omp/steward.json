@@ -1,0 +1,37 @@
+{
+  "fastLintCmd": "npm run typecheck",
+  "test": "npm test",
+  "migrationDirs": [
+    "drizzle/"
+  ],
+  "contractPatterns": [
+    "THEME_SPEC.md",
+    "CONSOLE_SPEC.md",
+    "AGENT_CONTRACT.md",
+    "lib/providers/types.ts"
+  ],
+  "l3Paths": [
+    "app/api/",
+    "lib/db/",
+    "lib/providers/",
+    "app/providers/",
+    "app/combos/",
+    "app/keys/",
+    "app/wallet/",
+    "app/publisher/",
+    "app/tickets/",
+    "app/admin/"
+  ],
+  "l4Paths": [
+    "proxy.ts",
+    "lib/auth.ts",
+    "lib/auth-guard.ts",
+    "lib/crypto.ts",
+    "lib/env.ts",
+    "next.config.ts",
+    "scripts/",
+    "app/auth/"
+  ],
+  "adrDir": "docs/adr",
+  "maxFilesPerShard": 15
+}

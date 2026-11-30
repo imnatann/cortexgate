@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { and, desc, eq, sql } from "drizzle-orm";
 import { keyLookupCache } from "@/lib/cache";
+import { getStagingApiKeyPrefix, isKeyRejectedByEnvironment } from "@/lib/env";
 import { getDb } from "@/lib/db/queries";
 import { apiKeys, ledgerEntries } from "@/lib/db/schema";
 
@@ -22,7 +23,7 @@ export function hashKey(secret: string): string {
 }
 
 export function newKeySecret(): string {
-  return `sk-cg-${randomBytes(16).toString("hex")}`;
+  return `${getStagingApiKeyPrefix()}${randomBytes(16).toString("hex")}`;
 }
 
 export function displayPrefix(secret: string): string {
@@ -35,6 +36,7 @@ export function demoSecret(keyId: string): string {
 }
 
 export async function verifyKey(secret: string): Promise<KeyRecord | null> {
+  if (isKeyRejectedByEnvironment(secret).rejected) return null;
   const db = getDb();
   if (!db) return null;
   const digest = hashKey(secret);

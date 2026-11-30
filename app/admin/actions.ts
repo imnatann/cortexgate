@@ -6,6 +6,7 @@ import { requireAdmin } from "@/lib/auth-guard";
 import { upstreamBreakers } from "@/lib/circuit-breaker";
 import type { ConsoleUserStatus, UserRole } from "@/lib/data";
 import { getDb, invalidateConsoleCache } from "@/lib/db/queries";
+import { getRuntimeEnv, getStagingMaxAdminAdjustUsd, isStaging } from "@/lib/env";
 import { auditLogs, backgroundJobs, consoleUsers, ledgerEntries } from "@/lib/db/schema";
 import { drainGatewayJobs } from "@/lib/providers/workers";
 
@@ -215,11 +216,25 @@ export async function adjustUserCredits(
   const rawAmount = Number(formData.get("amount"));
   const note = field(formData, "note").slice(0, 200) || "Admin credit adjustment";
 
+  const maxAdjustUsd = getStagingMaxAdminAdjustUsd();
+  const staging = isStaging();
+  const env = getRuntimeEnv();
+
   if (!userId) {
     return { ok: false, error: "User ID is required." };
   }
-  if (!Number.isFinite(rawAmount) || rawAmount === 0 || rawAmount < -10_000 || rawAmount > 10_000) {
-    return { ok: false, error: "Enter a non-zero adjustment between -$10,000 and $10,000." };
+  if (
+    !Number.isFinite(rawAmount) ||
+    rawAmount === 0 ||
+    rawAmount < -maxAdjustUsd ||
+    rawAmount > maxAdjustUsd
+  ) {
+    return {
+      ok: false,
+      error: staging
+        ? `Staging credit adjustments are bounded between -$${maxAdjustUsd.toLocaleString("en-US")} and $${maxAdjustUsd.toLocaleString("en-US")}.`
+        : `Enter a non-zero adjustment between -$${maxAdjustUsd.toLocaleString("en-US")} and $${maxAdjustUsd.toLocaleString("en-US")}.`,
+    };
   }
 
   const amountMicros = Math.round(rawAmount * MICROS);
@@ -263,7 +278,7 @@ export async function adjustUserCredits(
       type: amountMicros > 0 ? "STARTER CREDIT" : "USAGE SETTLEMENT",
       rail: "ADMIN",
       reference: note.slice(0, 80),
-      txHash: `admin_${hex(12)}`,
+      txHash: `${staging ? "stg_adm_" : "admin_"}${hex(12)}`,
       tokens: 0,
       amountMicros,
       balanceAfterMicros: nextBalance,
@@ -279,6 +294,7 @@ export async function adjustUserCredits(
       targetId: userId,
       detail: {
         email: target.email,
+        environment: env,
         amountUsd: amountMicros / MICROS,
         balanceBeforeUsd: currentBalance / MICROS,
         balanceAfterUsd: nextBalance / MICROS,

@@ -4,6 +4,7 @@ import { desc, eq, sql } from "drizzle-orm";
 import { catalogCache, keyLookupCache } from "@/lib/cache";
 import { upstreamBreakers } from "@/lib/circuit-breaker";
 import { getDb } from "@/lib/db/queries";
+import { getPublicEnvSummary, type PublicEnvSummary } from "@/lib/env";
 import { backgroundJobs } from "@/lib/db/schema";
 import { getGoldenSignalsSnapshot } from "@/lib/observability";
 import { PROVIDER_IDS } from "@/lib/providers/registry";
@@ -48,6 +49,7 @@ function readPercentileMs(monitor: ELDHistogram, percentile: number): number {
 
 export interface ServerHealthSnapshot {
   timestamp: string;
+  environment: PublicEnvSummary;
   process: {
     uptimeSec: number;
     nodeVersion: string;
@@ -127,7 +129,13 @@ export async function collectServerHealth(): Promise<ServerHealthSnapshot> {
   const monitor = getEventLoopMonitor();
   const mem = process.memoryUsage();
   const [load1 = 0, load5 = 0, load15 = 0] = os.loadavg();
-  const db = getDb();
+  const environment = getPublicEnvSummary();
+  let db: ReturnType<typeof getDb> = null;
+  try {
+    db = getDb();
+  } catch {
+    db = null;
+  }
 
   const processSnapshot = {
     uptimeSec: Math.floor(process.uptime()),
@@ -176,6 +184,7 @@ export async function collectServerHealth(): Promise<ServerHealthSnapshot> {
   if (!db) {
     return {
       timestamp: new Date().toISOString(),
+      environment,
       process: processSnapshot,
       system: systemSnapshot,
       postgres: {
@@ -283,6 +292,7 @@ export async function collectServerHealth(): Promise<ServerHealthSnapshot> {
 
     return {
       timestamp: new Date().toISOString(),
+      environment,
       process: processSnapshot,
       system: systemSnapshot,
       postgres: {
@@ -330,6 +340,7 @@ export async function collectServerHealth(): Promise<ServerHealthSnapshot> {
   } catch {
     return {
       timestamp: new Date().toISOString(),
+      environment,
       process: processSnapshot,
       system: systemSnapshot,
       postgres: {

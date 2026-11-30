@@ -5,6 +5,7 @@ import { useActionState, useState } from "react";
 import ConsoleShell, { type ConsoleShellUser } from "@/components/console/ConsoleShell";
 import type { EdgeBadge } from "@/lib/db/queries";
 import InlineNotice from "@/components/ui/InlineNotice";
+import { useEnvironment } from "@/components/ui/EnvironmentContext";
 import StatusChip from "@/components/ui/StatusChip";
 import Tabs from "@/components/ui/Tabs";
 import Toggle from "@/components/ui/Toggle";
@@ -12,7 +13,7 @@ import CopyButton from "@/components/ui/CopyButton";
 import Pagination, { paginateItems } from "@/components/ui/Pagination";
 import TopUpTerminal from "@/components/wallet/TopUpTerminal";
 import { SilkCanvas } from "@/components/ui/SilkCanvas";
-import { recordDeposit } from "@/app/wallet/actions";
+import { recordDeposit, type DepositActionResult } from "@/app/wallet/actions";
 import {
   savedLifetimePct,
   savedLifetimeUsd,
@@ -66,8 +67,9 @@ export default function WalletView({
   user?: ConsoleShellUser | null;
   openTicketsCount?: number;
 }) {
-  const [credited, depositAction, depositPending] = useActionState(
-    async (_previous: string | null, formData: FormData) => recordDeposit(formData),
+  const envSummary = useEnvironment();
+  const [depositState, depositAction, depositPending] = useActionState(
+    async (_previous: DepositActionResult | null, formData: FormData) => recordDeposit(formData),
     null,
   );
   const [filter, setFilter] = useState<LedgerFilter>("all");
@@ -122,6 +124,14 @@ export default function WalletView({
         Top up once, use anytime. Credits never expire and are deducted down to the exact
         upstream token.
       </p>
+
+      {envSummary.isStaging ? (
+        <InlineNotice tone="warn" title="Staging sandbox billing guardrails">
+          Staging deposits are capped at ${envSummary.maxDepositUsd.toLocaleString("en-US")} per
+          transaction, recorded as sandbox stg_dep_ ledger entries, and isolated from production
+          balances.
+        </InlineNotice>
+      ) : null}
 
       <div className={styles.heroGrid}>
         <section
@@ -250,7 +260,8 @@ export default function WalletView({
           models={models}
           action={depositAction}
           pending={depositPending}
-          credited={credited === "credited"}
+          credited={depositState?.ok === true}
+          errorMessage={depositState && !depositState.ok ? depositState.error : null}
         />
       </div>
 

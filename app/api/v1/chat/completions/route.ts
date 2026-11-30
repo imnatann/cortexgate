@@ -9,6 +9,7 @@ import {
   reserveQuota,
   verifyKey,
 } from "@/lib/db/keys";
+import { getRuntimeEnv, getStagingUpstreamMode, isKeyRejectedByEnvironment } from "@/lib/env";
 import { hashRequestPayload, lookupIdempotentResponse, storeIdempotentResponse } from "@/lib/idempotency";
 import { recordGatewayOutcome, recordLatency } from "@/lib/observability";
 import { resolvePrice } from "@/lib/providers/billing";
@@ -25,7 +26,10 @@ export const dynamic = "force-dynamic";
 
 const fail = (status: number, type: string, message: string, headers?: Record<string, string>) => {
   recordGatewayOutcome({ status });
-  return Response.json({ error: { type, message } }, { status, headers });
+  return Response.json(
+    { error: { type, message } },
+    { status, headers: { "x-cortexgate-env": getRuntimeEnv(), ...headers } },
+  );
 };
 
 /** Characters/4, floored at one token, which is how the playground already estimates usage. */
@@ -110,6 +114,10 @@ export async function POST(request: Request) {
   const token = (request.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "").trim();
   if (token.length < 10) {
     return fail(401, "authentication_error", "Send an API key as `Authorization: Bearer sk-cg-...`.");
+  }
+  const keyEnvCheck = isKeyRejectedByEnvironment(token);
+  if (keyEnvCheck.rejected) {
+    return fail(401, "authentication_error", keyEnvCheck.reason ?? "API key rejected by runtime environment policy.");
   }
   const key = await verifyKey(token);
   if (!key) return fail(401, "authentication_error", "No API key matches that prefix.");
@@ -459,8 +467,11 @@ export async function POST(request: Request) {
 /** Lists which upstreams are reachable, so an operator can debug config without reading env. */
 export async function GET() {
   const allSettings = await loadProviderSettings();
+  const runtimeEnv = getRuntimeEnv();
   return Response.json({
     object: "list",
+    environment: runtimeEnv,
+    upstreamMode: getStagingUpstreamMode(runtimeEnv),
     data: allSettings.map((provider) => ({
       id: provider.id,
       label: provider.label,

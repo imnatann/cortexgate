@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Logo } from "@/components/brand/Logo";
 import { SearchDialog } from "@/components/ui/SearchDialog";
+import { StagingBanner } from "@/components/ui/StagingBanner";
+import { useEnvironment } from "@/components/ui/EnvironmentContext";
 import { ThemeSwitcher } from "@/components/ui/ThemeSwitcher";
 import { CloseIcon, MenuIcon } from "@/components/ui/icons";
 
@@ -29,6 +31,7 @@ function isCurrent(href: string, also: string[] | undefined, active: string | un
 }
 
 export function SiteHeader({ active }: { active?: string }) {
+  const envSummary = useEnvironment();
   const [menuOpen, setMenuOpen] = useState(false);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
@@ -73,7 +76,8 @@ export function SiteHeader({ active }: { active?: string }) {
   }, [menuOpen, closeMenu]);
 
   return (
-    <header className="cg-header">
+    <>
+      <header className="cg-header" data-env={envSummary.env}>
       <div className="cg-header-inner">
         <Link href="/" className="cg-brand" aria-label="CortexGate home">
           <Logo size={20} wordmark />
@@ -157,5 +161,7 @@ export function SiteHeader({ active }: { active?: string }) {
         </div>
       )}
     </header>
+    <StagingBanner variant="public" />
+    </>
   );
 }

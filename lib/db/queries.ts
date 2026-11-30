@@ -4,6 +4,7 @@ import { Pool } from "pg";
 import { cache } from "react";
 import { revalidateTag, unstable_cache } from "next/cache";
 import { invalidateGatewayCaches } from "@/lib/cache";
+import { assertDatabaseMatchesEnv, getRuntimeEnv } from "@/lib/env";
 import { recordLatency } from "@/lib/observability";
 
 export const CONSOLE_CACHE_TAG = "console-data";
@@ -100,17 +101,23 @@ let replicaClient: Db | null | undefined;
 export function getDb(): Db | null {
   if (client !== undefined) return client;
   const url = process.env.DATABASE_URL;
-  client = url
-    ? drizzle({
-        client: new Pool({
-          connectionString: url,
-          max: 16,
-          idleTimeoutMillis: 30_000,
-          connectionTimeoutMillis: 5_000,
-        }),
-        schema,
-      })
-    : null;
+  if (!url) {
+    client = null;
+    return client;
+  }
+  const verdict = assertDatabaseMatchesEnv(url, getRuntimeEnv());
+  if (!verdict.ok) {
+    throw new Error(verdict.reason);
+  }
+  client = drizzle({
+    client: new Pool({
+      connectionString: url,
+      max: 16,
+      idleTimeoutMillis: 30_000,
+      connectionTimeoutMillis: 5_000,
+    }),
+    schema,
+  });
   return client;
 }
 
@@ -124,6 +131,10 @@ export function getReadDb(): Db | null {
   if (!replicaUrl) {
     replicaClient = getDb();
     return replicaClient;
+  }
+  const verdict = assertDatabaseMatchesEnv(replicaUrl, getRuntimeEnv());
+  if (!verdict.ok) {
+    throw new Error(verdict.reason);
   }
   replicaClient = drizzle({
     client: new Pool({

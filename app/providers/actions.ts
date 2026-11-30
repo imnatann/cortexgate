@@ -8,6 +8,7 @@ import { requireAdmin, type AuthenticatedSession } from "@/lib/auth-guard";
 import { open, seal } from "@/lib/crypto";
 import type { EgressIpMode, IpStrategy } from "@/lib/data";
 import { getDb, invalidateConsoleCache } from "@/lib/db/queries";
+import { isUpstreamHostAllowedInStaging } from "@/lib/env";
 import {
   auditLogs,
   egressIps,
@@ -726,7 +727,12 @@ async function providerBaseUrl(providerId: string): Promise<string> {
 export async function startConnect(formData: FormData): Promise<string> {
   await requireAdmin();
   const providerId = field(formData, "providerId");
-  const flow = await startDeviceFlow(await providerBaseUrl(providerId));
+  const baseUrl = await providerBaseUrl(providerId);
+  const verdict = isUpstreamHostAllowedInStaging(baseUrl);
+  if (!verdict.allowed) {
+    throw new Error(verdict.reason ?? "Blocked by staging outbound guardrail.");
+  }
+  const flow = await startDeviceFlow(baseUrl);
   return flow.authUrl;
 }
 
@@ -736,7 +742,13 @@ export async function finishConnect(formData: FormData): Promise<string> {
   const state = field(formData, "state");
   if (!providerId || !state) throw new Error("Missing providerId or state.");
 
-  const result = await pollDeviceFlow(await providerBaseUrl(providerId), state);
+  const baseUrl = await providerBaseUrl(providerId);
+  const verdict = isUpstreamHostAllowedInStaging(baseUrl);
+  if (!verdict.allowed) {
+    throw new Error(verdict.reason ?? "Blocked by staging outbound guardrail.");
+  }
+
+  const result = await pollDeviceFlow(baseUrl, state);
   if (!result) return "waiting";
 
   // The state is the idempotency key: a second poll for the same sign-in reuses its account id.

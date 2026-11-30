@@ -22,6 +22,8 @@ import {
 import { Logo } from "@/components/brand/Logo";
 import { signOut } from "@/app/auth/actions";
 import { SearchDialog } from "@/components/ui/SearchDialog";
+import { StagingBanner } from "@/components/ui/StagingBanner";
+import { useEnvironment } from "@/components/ui/EnvironmentContext";
 import { ThemeSwitcher } from "@/components/ui/ThemeSwitcher";
 import {
   ChevronDownIcon,
@@ -177,6 +179,7 @@ export default function ConsoleShell({
 }: ConsoleShellProps) {
   const pathname = usePathname();
   const router = useRouter();
+  const envSummary = useEnvironment();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -284,7 +287,11 @@ export default function ConsoleShell({
   const displayIdentity = user ? user.email : shortAddress;
 
   return (
-    <div className="cg-shell" data-rail={rail ? "true" : "false"}>
+    <div
+      className="cg-shell"
+      data-rail={rail ? "true" : "false"}
+      data-staging={envSummary.isStaging ? "true" : "false"}
+    >
       <style>{SHELL_CSS}</style>
 
       <aside
@@ -297,7 +304,11 @@ export default function ConsoleShell({
           <Link className="cg-shell__brandlink" href="/" aria-label="CortexGate home">
             <Logo size={20} wordmark={!rail} />
           </Link>
-          {!rail ? <span className="cg-shell__live">LIVE</span> : null}
+          {!rail ? (
+            <span className="cg-shell__live" data-env={envSummary.env}>
+              {envSummary.isStaging ? "STAGING" : envSummary.env === "development" ? "DEV" : "LIVE"}
+            </span>
+          ) : null}
           <button
             type="button"
             className="cg-shell__railToggle"
@@ -517,6 +528,8 @@ export default function ConsoleShell({
           </div>
         </header>
 
+        <StagingBanner variant="console" role={user?.role} />
+
         <main className="cg-shell__main" id="main" data-variant={variant} tabIndex={-1}>
           {variant === "default" ? (
             <div className="cg-shell__header">
@@ -583,6 +596,16 @@ const SHELL_CSS = `
   font-size: 9.5px;
   font-weight: 600;
   letter-spacing: 0.04em;
+}
+.cg-shell__live[data-env="staging"] {
+  border-color: var(--status-warn-border);
+  background: var(--status-warn-bg);
+  color: var(--status-warn-ink);
+}
+.cg-shell__live[data-env="development"] {
+  border-color: var(--status-info-border);
+  background: var(--status-info-bg);
+  color: var(--status-info-ink);
 }
 .cg-shell__railToggle {
   flex: 0 0 auto;
@@ -1013,6 +1036,11 @@ const SHELL_CSS = `
   overflow: hidden;
   display: flex;
   flex-direction: column;
+}
+.cg-shell[data-staging="true"] .cg-shell__main[data-variant="workspace"] {
+  height: auto;
+  flex: 1 1 0;
+  min-height: 0;
 }
 .cg-shell__content { min-width: 0; }
 .cg-shell__main[data-variant="workspace"] .cg-shell__content {

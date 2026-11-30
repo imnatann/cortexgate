@@ -81,6 +81,12 @@ function circuitTone(state: string): StatusTone {
   return "danger";
 }
 
+function guardrailTone(status: "pass" | "warn" | "block"): StatusTone {
+  if (status === "pass") return "success";
+  if (status === "warn") return "warn";
+  return "danger";
+}
+
 function formatBytes(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes <= 0) return "0 B";
   if (bytes >= 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
@@ -578,6 +584,92 @@ export default function AdminControlTower({
               </p>
             </article>
           </div>
+
+          <section className={s.card} aria-labelledby="env-guardrails-heading">
+            <div className={s.cardHead}>
+              <div>
+                <h2 className={s.cardTitle} id="env-guardrails-heading">
+                  Environment &amp; Staging Guardrails
+                </h2>
+                <p className={s.cardNote}>
+                  Runtime isolation boundaries enforcing separate DB targets, outbound LLM limits,
+                  crawler locks, and key prefix segregation.
+                </p>
+              </div>
+              <div className={s.queueHeaderActions}>
+                <StatusChip
+                  tone={
+                    health.environment.isStaging
+                      ? "warn"
+                      : health.environment.isProduction
+                        ? "success"
+                        : "info"
+                  }
+                  label={health.environment.env.toUpperCase()}
+                  dot
+                />
+                <StatusChip
+                  tone={health.environment.upstreamMode === "live" && health.environment.isStaging ? "warn" : "neutral"}
+                  label={`UPSTREAM: ${health.environment.upstreamMode.toUpperCase()}`}
+                />
+              </div>
+            </div>
+            <div className={s.cardBody}>
+              <dl className={s.specGrid}>
+                <div className={s.specCell}>
+                  <dt className={s.specLabel}>Database Target</dt>
+                  <dd className={s.specValue}>
+                    {health.environment.maskedDbTarget ?? "fixtures fallback"}
+                  </dd>
+                </div>
+                <div className={s.specCell}>
+                  <dt className={s.specLabel}>Issued API Key Prefix</dt>
+                  <dd className={s.specValue}>{health.environment.keyPrefix}*</dd>
+                </div>
+                <div className={s.specCell}>
+                  <dt className={s.specLabel}>Wallet Deposit / Admin Adjust Cap</dt>
+                  <dd className={s.specValue}>
+                    ${groupedInt(health.environment.maxDepositUsd)} / $
+                    {groupedInt(health.environment.maxAdminAdjustUsd)}
+                  </dd>
+                </div>
+                <div className={s.specCell}>
+                  <dt className={s.specLabel}>Crawler &amp; Access Perimeter</dt>
+                  <dd className={s.specValue}>
+                    {health.environment.noIndex ? "noindex / robots blocked" : "standard indexable"}{" "}
+                    ({health.environment.basicAuthEnabled ? "Basic Auth ON" : "Cookie Gate"})
+                  </dd>
+                </div>
+              </dl>
+            </div>
+            <div className={s.tableWrap}>
+              <table className={s.table}>
+                <thead>
+                  <tr>
+                    <th scope="col">Guardrail</th>
+                    <th scope="col">Status</th>
+                    <th scope="col">Observed State</th>
+                    <th scope="col">Policy Rule</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {health.environment.guardrails.map((check) => (
+                    <tr key={check.id}>
+                      <td className={s.primaryTitle}>{check.label}</td>
+                      <td>
+                        <StatusChip
+                          tone={guardrailTone(check.status)}
+                          label={check.status.toUpperCase()}
+                        />
+                      </td>
+                      <td className={s.wrapCell}>{check.summary}</td>
+                      <td className={s.wrapCell}>{check.rule}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
 
           <div className={s.splitGrid}>
             <section className={s.card} aria-labelledby="host-runtime-heading">

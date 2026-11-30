@@ -4,6 +4,7 @@ import { Agent, ProxyAgent, type Dispatcher } from "undici";
 import { open } from "@/lib/crypto";
 import type { EgressIpHealth, EgressIpMode } from "@/lib/data";
 import type { getDb } from "@/lib/db/queries";
+import { isUpstreamHostAllowedInStaging } from "@/lib/env";
 import { egressIps, gatewayAccounts } from "@/lib/db/schema";
 
 type Db = NonNullable<ReturnType<typeof getDb>>;
@@ -269,6 +270,19 @@ export async function probeEgressIpConnectivity(
     500,
     Number(process.env.CORTEXGATE_EGRESS_PROBE_TIMEOUT_MS ?? 3_000),
   );
+
+  // Enforce staging outbound guardrail on the probe destination unless using a local/allowlisted host.
+  const targetVerdict = isUpstreamHostAllowedInStaging(probeUrl);
+  const proxyTarget = egress.mode === "proxy_url" ? decryptProxyUrl(egress.proxyUrl) : null;
+  const proxyHostAllowed = proxyTarget ? isUpstreamHostAllowedInStaging(proxyTarget).allowed : false;
+  if (!targetVerdict.allowed && !proxyHostAllowed) {
+    return {
+      ok: false,
+      healthStatus: "degraded",
+      latencyMs: 1,
+      error: targetVerdict.reason ?? "Blocked by staging outbound guardrail.",
+    };
+  }
 
   let dispatcher: Dispatcher | undefined;
   try {

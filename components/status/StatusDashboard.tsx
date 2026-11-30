@@ -2,6 +2,8 @@
 
 import { useRef, useState } from "react";
 import Modal from "@/components/ui/Modal";
+import InlineNotice from "@/components/ui/InlineNotice";
+import { useEnvironment } from "@/components/ui/EnvironmentContext";
 import type { Pop, Provider, StatusRegion } from "@/lib/data";
 import type { ProviderSettings } from "@/lib/providers/settings";
 import { WHITEPAPER_SECTIONS } from "@/lib/statusMetadata";
@@ -37,6 +39,7 @@ export default function StatusDashboard({
   providers,
   settings,
 }: StatusDashboardProps) {
+  const envSummary = useEnvironment();
   const [selectedPop, setSelectedPop] = useState("SGP-01");
   const [whitepaperOpen, setWhitepaperOpen] = useState(false);
   const mapSectionRef = useRef<HTMLElement>(null);
@@ -50,6 +53,14 @@ export default function StatusDashboard({
 
   return (
     <div className={styles.mainPage}>
+      {envSummary.isStaging ? (
+        <InlineNotice tone="warn" title="Staging environment guardrails active">
+          Mode: STAGING | Upstream policy: {envSummary.upstreamMode.toUpperCase()} | Key prefix:{" "}
+          {envSummary.keyPrefix}* | DB: {envSummary.maskedDbTarget ?? "fixtures fallback"} |
+          Search indexing disabled (noindex).
+        </InlineNotice>
+      ) : null}
+
       <StatusHero
         operationalPops={operationalPops}
         uptime90dPct={uptime90dPct}

@@ -4,6 +4,7 @@ import { desc, eq, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { invalidateConsoleCache } from "@/lib/db/queries";
 import { requireSession } from "@/lib/auth-guard";
+import { getStagingMaxDepositUsd, isStaging } from "@/lib/env";
 import { getDb } from "@/lib/db/queries";
 import { ledgerEntries } from "@/lib/db/schema";
 
@@ -47,16 +48,29 @@ function safeRevalidate(path: string): void {
   }
 }
 
-export async function recordDeposit(formData: FormData): Promise<string> {
+export type DepositActionResult =
+  | { ok: true; status: "credited" }
+  | { ok: false; error: string };
+
+export async function recordDeposit(formData: FormData): Promise<DepositActionResult> {
   const session = await requireSession();
   const amount = Number(formData.get("amount"));
   const rail = String(formData.get("rail") ?? "").trim();
   const rawKey = String(formData.get("idempotencyKey") ?? "").trim();
   const idempotencyKey = rawKey.length > 0 && rawKey.length <= 128 ? rawKey : null;
-  if (!Number.isFinite(amount) || amount < 1 || amount > 10_000) {
-    throw new Error("Enter a deposit between $1 and $10,000");
+  const staging = isStaging();
+  const maxDepositUsd = getStagingMaxDepositUsd();
+  if (!Number.isFinite(amount) || amount < 1 || amount > maxDepositUsd) {
+    return {
+      ok: false,
+      error: staging
+        ? `Staging sandbox deposits are capped between $1 and $${maxDepositUsd.toLocaleString("en-US")}.`
+        : `Enter a deposit between $1 and $${maxDepositUsd.toLocaleString("en-US")}.`,
+    };
   }
-  if (!RAILS.includes(rail)) throw new Error("Unsupported deposit rail");
+  if (!RAILS.includes(rail)) {
+    return { ok: false, error: "Unsupported deposit rail." };
+  }
 
   const amountMicros = Math.round(amount * MICROS);
 
@@ -90,8 +104,8 @@ export async function recordDeposit(formData: FormData): Promise<string> {
         date: stampNow(),
         type: "DEPOSIT",
         rail,
-        reference: `dep_${hex(8)}`,
-        txHash: `0x${hex(48)}`,
+        reference: `${staging ? "stg_dep" : "dep"}_${hex(8)}`,
+        txHash: `${staging ? "0xstg" : "0x"}${hex(staging ? 45 : 48)}`,
         tokens: 0,
         amountMicros,
         balanceAfterMicros: (head?.balanceAfterMicros ?? 0) + amountMicros,
@@ -112,5 +126,5 @@ export async function recordDeposit(formData: FormData): Promise<string> {
     safeRevalidate("/wallet");
     safeRevalidate("/admin");
   }
-  return "credited";
+  return { ok: true, status: "credited" };
 }
