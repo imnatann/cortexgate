@@ -9,6 +9,12 @@ import s from "./AnnouncementBanner.module.css";
 
 const DISMISSED_KEY = "cg_announcements_dismissed";
 const DISMISSED_CAP = 50;
+/**
+ * A newly published announcement should appear without a reload, but the feed is chrome on every
+ * page: poll slowly, only while the tab is visible, and revalidate with the ETag so an unchanged
+ * feed costs a bodiless 304.
+ */
+const POLL_INTERVAL_MS = 60_000;
 
 const TONE_CLASS: Record<AnnouncementTone, string> = {
   info: s.info,
@@ -43,6 +49,10 @@ export default function AnnouncementBanner() {
   const [items, setItems] = useState<Announcement[]>([]);
   const [dismissed, setDismissed] = useState<string[]>([]);
   const barRef = useRef<HTMLDivElement>(null);
+  /** Last validators seen, so a poll that finds nothing new costs one 304. */
+  const etag = useRef<string | null>(null);
+  /** Last body seen, so a 200 with unchanged content does not re-render the bar. */
+  const lastPayload = useRef<string | null>(null);
 
   // The console sidebar is position: fixed, so it has to learn where the bar ends. Measuring here
   // keeps the two in sync at every width without hardcoding a height that a wrapped title breaks.
@@ -67,20 +77,79 @@ export default function AnnouncementBanner() {
 
   useEffect(() => {
     setDismissed(readDismissed());
-    const controller = new AbortController();
-    fetch("/api/v1/announcements", {
-      signal: controller.signal,
-      cache: "no-store",
-      headers: { accept: "application/json" },
-    })
-      .then((response) => (response.ok ? response.json() : { data: [] }))
-      .then((payload: { data?: AnnouncementWire[] }) => {
-        setItems(Array.isArray(payload.data) ? payload.data.map(announcementFromWire) : []);
-      })
-      .catch(() => {
-        /* the bar is optional chrome; a failed fetch renders nothing */
-      });
-    return () => controller.abort();
+
+    let disposed = false;
+    let timer: number | null = null;
+    let inFlight: AbortController | null = null;
+
+    const load = async () => {
+      // One request at a time: a slow network must not stack polls behind each other.
+      if (disposed || inFlight || navigator.onLine === false) return;
+      const controller = new AbortController();
+      inFlight = controller;
+      try {
+        const response = await fetch("/api/v1/announcements", {
+          signal: controller.signal,
+          cache: "no-cache",
+          headers: {
+            accept: "application/json",
+            ...(etag.current ? { "if-none-match": etag.current } : {}),
+          },
+        });
+        if (response.status === 304) return;
+        if (!response.ok) return;
+        etag.current = response.headers.get("etag");
+        const payload: { data?: AnnouncementWire[] } = await response.json();
+        if (disposed || !Array.isArray(payload.data)) return;
+        // A revalidated body can still arrive whole; skip the state write and its re-render.
+        const fingerprint = JSON.stringify(payload.data);
+        if (fingerprint === lastPayload.current) return;
+        lastPayload.current = fingerprint;
+        setItems(payload.data.map(announcementFromWire));
+      } catch {
+        /* offline or aborted: the last good feed stays on screen */
+      } finally {
+        inFlight = null;
+      }
+    };
+
+    const stopPolling = () => {
+      if (timer !== null) window.clearTimeout(timer);
+      timer = null;
+    };
+
+    // Measured from completion, not on a fixed interval, so a slow response never overlaps the next.
+    const schedule = () => {
+      stopPolling();
+      if (disposed || document.visibilityState === "hidden") return;
+      timer = window.setTimeout(async () => {
+        await load();
+        schedule();
+      }, POLL_INTERVAL_MS);
+    };
+
+    const resume = () => {
+      void load().then(schedule);
+    };
+
+    void load().then(schedule);
+
+    const onVisibility = () => {
+      if (document.visibilityState === "hidden") stopPolling();
+      else resume();
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("online", resume);
+    window.addEventListener("offline", stopPolling);
+
+    return () => {
+      disposed = true;
+      stopPolling();
+      inFlight?.abort();
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("online", resume);
+      window.removeEventListener("offline", stopPolling);
+    };
   }, []);
 
   const current = items.find((item) => !dismissed.includes(item.id));
