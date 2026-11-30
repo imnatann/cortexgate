@@ -6,6 +6,7 @@ import { requireAdmin, requireSession } from "@/lib/auth-guard";
 import type { TicketCategory, TicketPriority, TicketStatus } from "@/lib/data";
 import { getDb, invalidateConsoleCache } from "@/lib/db/queries";
 import { auditLogs, consoleUsers, ticketMessages, tickets } from "@/lib/db/schema";
+import { pgError } from "@/lib/db/errors";
 
 const SLA_HOURS_BY_PRIORITY: Record<TicketPriority, number> = {
   urgent: 2,
@@ -130,7 +131,7 @@ export async function createTicket(
       safeRevalidate("/admin");
       return { ok: true, ticketId };
     } catch (error) {
-      const pg = error as { code?: string; constraint?: string };
+      const pg = pgError(error);
       if (pg.code === "23505" && pg.constraint === "tickets_ticket_number_idx" && attempt < 2) {
         continue;
       }

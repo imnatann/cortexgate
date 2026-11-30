@@ -642,8 +642,15 @@ export default function AdminControlTower({
                 </div>
               </dl>
             </div>
-            <div className={s.tableWrap}>
-              <table className={s.table}>
+            {/* The table is wider than a phone, so this box scrolls; give it a name and a tab stop
+                so keyboard users can reach and scroll it. */}
+            <div
+              className={s.tableWrap}
+              role="region"
+              aria-label="Environment and staging guardrails"
+              tabIndex={0}
+            >
+              <table className={`${s.table} ${s.guardrailTable}`}>
                 <thead>
                   <tr>
                     <th scope="col">Guardrail</th>

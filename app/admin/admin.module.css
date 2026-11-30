@@ -523,6 +523,14 @@
   word-break: break-word;
 }
 
+/**
+ * Four prose columns cannot shrink below a readable width: at 390px `width: 100%` squeezed the
+ * observed-state cell to about two words per line. Hold a floor and let .tableWrap scroll instead.
+ */
+.guardrailTable {
+  min-width: 760px;
+}
+
 .rowActions {
   display: flex;
   flex-wrap: wrap;

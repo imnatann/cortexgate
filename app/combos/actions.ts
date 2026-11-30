@@ -8,6 +8,7 @@ import { policyFromForm } from "@/lib/combos/policy";
 import { requireSession } from "@/lib/auth-guard";
 import { getDb } from "@/lib/db/queries";
 import { comboSteps, combos, models } from "@/lib/db/schema";
+import { pgError } from "@/lib/db/errors";
 
 const SLUG_PATTERN = /^combo\/[a-z0-9-]+$/;
 const MAX_STEPS = 6;
@@ -134,7 +135,7 @@ export async function saveCombo(_previous: string | null, formData: FormData): P
   } catch (error) {
     if (error instanceof ComboError) return error.message;
     // Concurrent saves can both pass the check above; the slug index is the backstop.
-    const pg = error as { code?: string; constraint?: string };
+    const pg = pgError(error);
     if (pg.code === "23505" && pg.constraint === "combos_slug_idx")
       return "That alias already belongs to another combo.";
     throw error;

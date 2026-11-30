@@ -13,6 +13,7 @@ import {
   sanitizeLogFields,
 } from "../lib/observability.ts";
 import { MemoryTokenBucket } from "../lib/rate-limit.ts";
+import { pgError } from "../lib/db/errors.ts";
 
 test("TtlCache coalesces concurrent misses, respects TTL, and evicts LRU entries", async () => {
   const cache = new TtlCache<string>(500, 2);
@@ -138,4 +139,29 @@ test("hashPasswordAsync and verifyPasswordAsync interoperability with sync scryp
 
   const syncHash = hashPassword("another-secret-pw");
   assert.equal(await verifyPasswordAsync("another-secret-pw", syncHash), true);
+});
+
+test("pgError unwraps drizzle query errors so duplicate-key handling still matches", () => {
+  const pg = Object.assign(new Error("duplicate key"), {
+    code: "23505",
+    constraint: "console_users_email_idx",
+  });
+  const wrapped = Object.assign(new Error("Failed query: insert into ..."), {
+    query: "insert into console_users ...",
+    params: [],
+    cause: pg,
+  });
+
+  assert.deepEqual(pgError(wrapped), {
+    code: "23505",
+    constraint: "console_users_email_idx",
+  });
+  assert.equal(pgError(pg).constraint, "console_users_email_idx");
+  // A plain server error and a non-error value carry no Postgres code.
+  assert.deepEqual(pgError(new Error("boom")), {});
+  assert.deepEqual(pgError(undefined), {});
+  // A cyclic cause chain must not spin.
+  const cyclic: { code?: string; cause?: unknown } = {};
+  cyclic.cause = cyclic;
+  assert.deepEqual(pgError(cyclic), {});
 });

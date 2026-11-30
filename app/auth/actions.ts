@@ -17,6 +17,7 @@ import { starterGrantUsd } from "@/lib/data";
 import { consumeRateLimit } from "@/lib/rate-limit";
 import { getDb, invalidateConsoleCache } from "@/lib/db/queries";
 import { consoleUsers, ledgerEntries } from "@/lib/db/schema";
+import { pgError } from "@/lib/db/errors";
 
 function db() {
   const client = getDb();
@@ -159,7 +160,7 @@ export async function signUp(
       });
     });
   } catch (error) {
-    const pg = error as { code?: string; constraint?: string };
+    const pg = pgError(error);
     if (pg.code === "23505" && pg.constraint === "console_users_email_idx") {
       return { email: "That email already has an account. Sign in instead." };
     }

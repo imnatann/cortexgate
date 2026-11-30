@@ -8,6 +8,7 @@ import { requireAdmin, type AuthenticatedSession } from "@/lib/auth-guard";
 import { open, seal } from "@/lib/crypto";
 import type { EgressIpMode, IpStrategy } from "@/lib/data";
 import { getDb, invalidateConsoleCache } from "@/lib/db/queries";
+import { pgError } from "@/lib/db/errors";
 import { isUpstreamHostAllowedInStaging } from "@/lib/env";
 import {
   auditLogs,
@@ -42,8 +43,8 @@ class ActionDomainError extends Error {
 }
 
 function asActionError(error: unknown, fallback = "Operation failed."): ProviderActionResult {
-  const pg = error as { code?: string; constraint?: string };
-  if (pg?.code === "23505" && pg?.constraint === "egress_ips_ip_address_idx") {
+  const pg = pgError(error);
+  if (pg.code === "23505" && pg.constraint === "egress_ips_ip_address_idx") {
     return { ok: false, error: "Static IP address already exists in the egress pool." };
   }
   if (error instanceof Error && error.message) {

@@ -7,6 +7,7 @@ import { requireSession } from "@/lib/auth-guard";
 import { getStagingMaxDepositUsd, isStaging } from "@/lib/env";
 import { getDb } from "@/lib/db/queries";
 import { ledgerEntries } from "@/lib/db/schema";
+import { pgError } from "@/lib/db/errors";
 
 const MICROS = 1_000_000;
 const RAILS = [
@@ -113,7 +114,7 @@ export async function recordDeposit(formData: FormData): Promise<DepositActionRe
       });
     });
   } catch (error) {
-    const pg = error as { code?: string; constraint?: string };
+    const pg = pgError(error);
     if (pg.code === "23505" && pg.constraint === "ledger_entries_idempotency_idx") {
       alreadyCredited = true;
     } else {
