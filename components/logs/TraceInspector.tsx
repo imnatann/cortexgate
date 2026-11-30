@@ -1,5 +1,7 @@
 "use client";
 
+import Pagination, { paginateItems } from "@/components/ui/Pagination";
+
 import { useMemo, useState } from "react";
 import TraceFilters, {
   type SelectOption,
@@ -124,10 +126,12 @@ export default function TraceInspector({
   traces,
   models,
   pops,
+  initialTraceId,
 }: {
   traces: Trace[];
   models: Model[];
   pops: Pop[];
+  initialTraceId?: string;
 }) {
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState<StatusFilter>("All");
@@ -135,9 +139,11 @@ export default function TraceInspector({
   const [pop, setPop] = useState("all");
   const [range, setRange] = useState("all");
   const [selectedId, setSelectedId] = useState<string>(
-    traces.some((trace) => trace.id === traceWaterfall.id)
-      ? traceWaterfall.id
-      : (traces[0]?.id ?? ""),
+    initialTraceId && traces.some((trace) => trace.id === initialTraceId)
+      ? initialTraceId
+      : traces.some((trace) => trace.id === traceWaterfall.id)
+        ? traceWaterfall.id
+        : (traces[0]?.id ?? ""),
   );
   const [exportNote, setExportNote] = useState("");
 
@@ -223,6 +229,15 @@ export default function TraceInspector({
     [scoped],
   );
 
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(15);
+  const filterSig = `${query}|${status}|${model}|${pop}|${range}|${rows.length}|${rows[0]?.id ?? ""}`;
+  const [lastFilterSig, setLastFilterSig] = useState(filterSig);
+  if (lastFilterSig !== filterSig) {
+    setLastFilterSig(filterSig);
+    setPage(1);
+  }
+  const paged = paginateItems(rows, page, pageSize);
   const active = rows.find((trace) => trace.id === selectedId) ?? rows[0] ?? null;
 
   const dirty =
@@ -343,7 +358,7 @@ export default function TraceInspector({
                   </tr>
                 </thead>
                 <tbody>
-                  {rows.map((trace) => {
+                  {paged.items.map((trace) => {
                     const selected = active !== null && trace.id === active.id;
                     return (
                       <tr
@@ -400,6 +415,18 @@ export default function TraceInspector({
               </table>
             </div>
           )}
+          <Pagination
+            page={paged.page}
+            pageSize={paged.pageSize}
+            totalItems={paged.totalItems}
+            onPageChange={setPage}
+            onPageSizeChange={(next) => {
+              setPageSize(next);
+              setPage(1);
+            }}
+            pageSizeOptions={[15, 25, 50, 100]}
+            itemLabel="traces"
+          />
         </section>
 
         <section className={s.inspectorCard} aria-labelledby="inspector-heading">

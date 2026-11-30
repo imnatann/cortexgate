@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import Tabs from "@/components/ui/Tabs";
+import SelectMenu from "@/components/ui/SelectMenu";
 import ArenaPane, {
   type ArenaStatus,
   type HeaderRow,
@@ -100,9 +101,11 @@ export default function PlaygroundWorkspace({
     pii: true,
     schema: false,
   });
-  // Seed from the loaded routes, so a database with different ids still starts on a real pane.
-  const [selectA, setSelectA] = useState(combos[0]?.slug ?? models[0]?.id ?? "");
-  const [selectB, setSelectB] = useState(combos[1]?.slug ?? models[1]?.id ?? "");
+  // Start on the preset's paired model routes so split panes always show real models immediately.
+  const initialA = playgroundPresets[0].responses[0]?.modelId ?? models[0]?.id ?? "";
+  const initialB = playgroundPresets[0].responses[1]?.modelId ?? models[1]?.id ?? models[0]?.id ?? "";
+  const [selectA, setSelectA] = useState(initialA);
+  const [selectB, setSelectB] = useState(initialB);
   const [panes, setPanes] = useState<{ a: PaneRuntime; b: PaneRuntime }>({
     a: IDLE_PANE,
     b: IDLE_PANE,
@@ -162,9 +165,14 @@ export default function PlaygroundWorkspace({
 
   function resolveRoute(key: PaneKey): Route {
     const selection = key === "a" ? selectA : selectB;
-    const combo = mode === "combo" ? combos.find((entry) => entry.slug === selection) : undefined;
+    const combo =
+      mode === "combo" ? combos.find((entry) => entry.slug === selection) ?? combos[0] : undefined;
     const modelId = combo ? combo.steps[0]?.modelId : selection;
-    return { combo, model: modelId ? modelById[modelId] : undefined };
+    const fallbackModel = key === "a" ? models[0] : models[1] ?? models[0];
+    return {
+      combo,
+      model: (modelId ? modelById[modelId] : undefined) ?? fallbackModel,
+    };
   }
 
   const routeA = resolveRoute("a");
@@ -464,16 +472,37 @@ export default function PlaygroundWorkspace({
 
   const modelOptions: PaneOption[] = models.map((model) => ({
     value: model.id,
-    label: model.id.split("/").pop() ?? model.id,
+    label: model.name,
+    hint: model.id,
+    badge: `${usd(model.poolIn, 2)}/1M`,
+    provider: model.provider,
   }));
   const comboOptions: PaneOption[] = combos.map((combo) => ({
     value: combo.slug,
     label: combo.slug,
+    hint: `${combo.name} · ${combo.steps.length} steps`,
+    badge: `-${Math.round(combo.avgDiscountPct)}%`,
   }));
   const paneOptions = mode === "combo" ? comboOptions : modelOptions;
   const twoPanes = mode !== "single";
   const canRun = prompt.trim().length > 0;
   const streaming = panes.a.status === "streaming" || panes.b.status === "streaming";
+  const bothDone = twoPanes && panes.a.status === "done" && panes.b.status === "done";
+  const ttftA = routeA.combo ? routeA.combo.avgTtftMs : routeA.model?.ttftMs ?? 9999;
+  const ttftB = routeB.combo ? routeB.combo.avgTtftMs : routeB.model?.ttftMs ?? 9999;
+  const winnerA =
+    bothDone && ttftA < ttftB
+      ? "Fastest"
+      : bothDone && estimateA.pool < estimateB.pool
+        ? "Lowest cost"
+        : null;
+  const winnerB =
+    bothDone && ttftB < ttftA
+      ? "Fastest"
+      : bothDone && estimateB.pool < estimateA.pool
+        ? "Lowest cost"
+        : null;
+  const combinedEst = twoPanes ? estimateA.pool + estimateB.pool : estimateA.pool;
   const statusLine = streaming
     ? `Streaming ${panes.a.status === "streaming" && panes.b.status === "streaming" ? "both routes" : "one route"}`
     : `${STRATEGY_LABEL[strategy] ?? strategy} · ${mode === "single" ? "1 route" : "2 routes"}`;
@@ -499,21 +528,22 @@ export default function PlaygroundWorkspace({
           className={styles.toolbarTabs}
         />
 
-        <label className={styles.sr} htmlFor={presetSelectId}>
+        <span className={styles.sr} id={presetSelectId}>
           Preset
-        </label>
-        <select
-          id={presetSelectId}
-          className={classNames("select", styles.presetSelect)}
+        </span>
+        <SelectMenu
+          ariaLabelledBy={presetSelectId}
+          size="sm"
+          minMenuWidth={240}
+          className={styles.presetSelect}
           value={preset.id}
-          onChange={(event) => handlePresetChange(event.currentTarget.value)}
-        >
-          {playgroundPresets.map((entry) => (
-            <option key={entry.id} value={entry.id}>
-              {entry.name}
-            </option>
-          ))}
-        </select>
+          onChange={handlePresetChange}
+          options={playgroundPresets.map((entry) => ({
+            value: entry.id,
+            label: entry.name,
+            badge: `~${entry.metrics.tokensOut} tok`,
+          }))}
+        />
 
         <button
           type="button"
@@ -605,18 +635,21 @@ export default function PlaygroundWorkspace({
             <div className={classNames(styles.arena, twoPanes ? styles.arenaSplit : styles.arenaSingle)}>
               <ArenaPane
                 paneLabel="Pane A"
+                accent="blue"
                 assistantLabel={
                   routeA.combo
-                    ? `${routeA.combo.slug} (${routeA.model?.name ?? "no model"})`
-                    : routeA.model?.name ?? "No model selected"
+                    ? `${routeA.combo.slug} (${routeA.model?.name ?? "primary"})`
+                    : routeA.model?.name ?? "Model A"
                 }
                 options={paneOptions}
-                value={selectA}
+                value={routeA.combo ? routeA.combo.slug : routeA.model?.id ?? selectA}
                 onSelect={setSelectA}
                 poolBadge={
                   routeA.combo ? "COMBO ROUTE" : (routeA.model?.nodes ?? 0) >= 800 ? "ACTIVE POOL" : "DIRECT POOL"
                 }
                 routeLabel={STRATEGY_LABEL[strategy] ?? strategy}
+                winnerTag={winnerA}
+                modelSpecs={routeA.model}
                 metrics={{
                   ttftMs: routeA.combo ? routeA.combo.avgTtftMs : routeA.model?.ttftMs ?? 0,
                   speed: routeA.model?.speed ?? 0,
@@ -631,24 +664,27 @@ export default function PlaygroundWorkspace({
                 onStop={() => stopPane("a")}
                 onRegenerate={() => runPanes(["a"])}
                 canRun={canRun}
-                emptyHint="Write a prompt below, then run it. The reply streams from the selected route."
+                emptyHint="Ready in comparison split. Adjust sliders on the left or send your prompt below."
               />
 
               {twoPanes ? (
                 <ArenaPane
                   paneLabel="Pane B"
+                  accent="coral"
                   assistantLabel={
                     routeB.combo
-                      ? `${routeB.combo.slug} (${routeB.model?.name ?? "no model"})`
-                      : routeB.model?.name ?? "No model selected"
+                      ? `${routeB.combo.slug} (${routeB.model?.name ?? "primary"})`
+                      : routeB.model?.name ?? "Model B"
                   }
                   options={paneOptions}
-                  value={selectB}
+                  value={routeB.combo ? routeB.combo.slug : routeB.model?.id ?? selectB}
                   onSelect={setSelectB}
                   poolBadge={
                     routeB.combo ? "COMBO ROUTE" : (routeB.model?.nodes ?? 0) >= 800 ? "ACTIVE POOL" : "DIRECT POOL"
                   }
                   routeLabel={STRATEGY_LABEL[strategy] ?? strategy}
+                  winnerTag={winnerB}
+                  modelSpecs={routeB.model}
                   metrics={{
                     ttftMs: routeB.combo ? routeB.combo.avgTtftMs : routeB.model?.ttftMs ?? 0,
                     speed: routeB.model?.speed ?? 0,
@@ -663,7 +699,7 @@ export default function PlaygroundWorkspace({
                   onStop={() => stopPane("b")}
                   onRegenerate={() => runPanes(["b"])}
                   canRun={canRun}
-                  emptyHint="Compare a second route against Pane A with the same prompt and settings."
+                  emptyHint="Side-by-side benchmark target using the identical prompt, guardrails, and sampling budget."
                 />
               ) : null}
             </div>
@@ -676,44 +712,73 @@ export default function PlaygroundWorkspace({
               runPanes(mode === "single" ? ["a"] : ["a", "b"]);
             }}
           >
-            <label className={styles.sr} htmlFor={composerId}>
-              Prompt
-            </label>
-            <textarea
-              id={composerId}
-              className={classNames("input", styles.composerInput)}
-              value={prompt}
-              onChange={(event) => setPrompt(event.currentTarget.value)}
-              onKeyDown={handleComposerKeyDown}
-              placeholder="Send a prompt to both models simultaneously"
-            />
-
-            <div className={styles.composerBar}>
-              <div className={styles.composerMeta}>
-                <span>~{inputTokens} input tok</span>
-                <span>~{outputTokens} output tok</span>
-                <span className={styles.composerNote}>
-                  {`retention ${guardrails.retention ? "on" : "off"} · pii ${
-                    guardrails.pii ? "on" : "off"
-                  } · schema ${guardrails.schema ? "on" : "off"}`}
-                  {guardrails.pii && masked.count > 0 ? ` · ${masked.count} masked` : ""}
+            <div className={styles.composerCard}>
+              <div className={styles.composerTop}>
+                <div className={styles.composerChips} role="group" aria-label="Quick prompts">
+                  {playgroundPresets.map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      className={classNames(
+                        styles.starterChip,
+                        preset.id === item.id && styles.starterChipActive,
+                      )}
+                      onClick={() => handlePresetChange(item.id)}
+                    >
+                      {item.name}
+                    </button>
+                  ))}
+                </div>
+                <span className={styles.costEstimate}>
+                  Est. {usd(combinedEst, 5)}
                 </span>
-                <span className={styles.composerNote}>Local stream</span>
               </div>
 
-              <div className={styles.composerActions}>
-                <span className={styles.keyHint}>
-                  <kbd className={styles.kbd}>⌘</kbd>
-                  <span>+</span>
-                  <kbd className={styles.kbd}>Enter</kbd>
-                </span>
-                <button
-                  type="submit"
-                  className={classNames("btn", "btn-solid", styles.runButton)}
-                  disabled={!canRun}
-                >
-                  {mode === "single" ? "Run model" : "Run both models"}
-                </button>
+              <label className={styles.sr} htmlFor={composerId}>
+                Prompt
+              </label>
+              <textarea
+                id={composerId}
+                className={styles.composerInput}
+                value={prompt}
+                onChange={(event) => setPrompt(event.currentTarget.value)}
+                onKeyDown={handleComposerKeyDown}
+                placeholder="Write or paste a prompt to benchmark routes side by side..."
+              />
+
+              <div className={styles.composerBar}>
+                <div className={styles.composerMeta}>
+                  <span className={styles.tokBadge}>~{inputTokens} in</span>
+                  <span className={styles.tokBadge}>~{outputTokens} out</span>
+                  <span className={styles.guardChip} data-active={guardrails.retention ? "ok" : "off"}>
+                    Zero retention: {guardrails.retention ? "ON" : "OFF"}
+                  </span>
+                  <span className={styles.guardChip} data-active={guardrails.pii ? "info" : "off"}>
+                    PII scrub: {guardrails.pii ? (masked.count > 0 ? `${masked.count} masked` : "ON") : "OFF"}
+                  </span>
+                  <span className={styles.guardChip} data-active={guardrails.schema ? "info" : "off"}>
+                    Schema: {guardrails.schema ? "JSON" : "Free"}
+                  </span>
+                </div>
+
+                <div className={styles.composerActions}>
+                  <span className={styles.keyHint}>
+                    <kbd className={styles.kbd}>⌘</kbd>
+                    <span>+</span>
+                    <kbd className={styles.kbd}>Enter</kbd>
+                  </span>
+                  <button
+                    type="submit"
+                    className={classNames("btn", "btn-solid", styles.runButton)}
+                    disabled={!canRun}
+                  >
+                    {streaming
+                      ? "Re-run stream"
+                      : mode === "single"
+                        ? "Run model"
+                        : "Run both models"}
+                  </button>
+                </div>
               </div>
             </div>
           </form>

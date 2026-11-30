@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import Tabs from "@/components/ui/Tabs";
 import Toggle from "@/components/ui/Toggle";
 import CopyButton from "@/components/ui/CopyButton";
+import SelectMenu from "@/components/ui/SelectMenu";
 import { playgroundPresets, type Combo, type Model } from "@/lib/data";
 import { classNames, ms, pct, usd } from "@/lib/format";
 import { group } from "./format";
@@ -173,29 +174,32 @@ export default function PlaygroundConsole({
 
         <div className="card lp-console">
           <div className="lp-console-bar">
-            <label className="lp-select">
+            <div className="lp-select">
               <span className="lp-select-label">Route</span>
-              <select
-                className="select lp-select-input"
+              <SelectMenu
+                ariaLabel="Playground route"
+                size="sm"
+                minMenuWidth={280}
+                className="lp-select-input"
                 value={routeId}
-                onChange={(event) => selectRoute(event.target.value)}
-              >
-                <optgroup label="Server-side combos">
-                  {combos.map((item) => (
-                    <option key={item.slug} value={item.slug}>
-                      {item.slug} ({item.name})
-                    </option>
-                  ))}
-                </optgroup>
-                <optgroup label="Direct models">
-                  {models.map((model) => (
-                    <option key={model.id} value={model.id}>
-                      {model.id}
-                    </option>
-                  ))}
-                </optgroup>
-              </select>
-            </label>
+                onChange={selectRoute}
+                options={[
+                  ...combos.map((item) => ({
+                    value: item.slug,
+                    label: item.slug,
+                    hint: `${item.name} · ${item.steps.length} steps`,
+                    badge: `-${Math.round(item.avgDiscountPct)}%`,
+                  })),
+                  ...models.map((model) => ({
+                    value: model.id,
+                    label: model.name,
+                    hint: model.id,
+                    badge: `${usd(model.poolIn, 2)}/1M`,
+                    provider: model.provider,
+                  })),
+                ]}
+              />
+            </div>
 
             <div className="lp-console-bar-right">
               <span className="badge">Stream preview</span>

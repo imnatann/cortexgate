@@ -1,0 +1,647 @@
+/* Support Tickets Desk. Tokens only, zero raw color literals, responsive at 1440px and 390px. */
+
+.page {
+  display: grid;
+  gap: var(--s4);
+  min-width: 0;
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s3);
+  min-width: 0;
+}
+
+.toolbarMeta {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.toolbarTitle {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink-primary);
+}
+
+.toolbarHint {
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--ink-muted);
+}
+
+.toolbarActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2);
+}
+
+/* Metrics strip ----------------------------------------------------------- */
+
+.metricsStrip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--s3);
+  min-width: 0;
+}
+
+.metricCard {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
+  padding: 14px 16px;
+  border-radius: var(--radius-card);
+}
+
+.metricHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.metricLabel {
+  font-family: var(--font-code);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+}
+
+.metricValue {
+  margin: 0;
+  font-family: var(--font-code);
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-primary);
+}
+
+.metricValueWarn {
+  color: var(--status-warn-ink);
+}
+
+.metricValueDanger {
+  color: var(--status-err-ink);
+}
+
+.metricValueOk {
+  color: var(--status-ok-ink);
+}
+
+.metricSub {
+  font-family: var(--font-code);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-muted);
+}
+
+/* Two-pane desk ----------------------------------------------------------- */
+
+.desk {
+  display: grid;
+  grid-template-columns: 360px minmax(0, 1fr);
+  gap: var(--s4);
+  align-items: start;
+  min-width: 0;
+}
+
+.queueCard {
+  display: grid;
+  gap: var(--s3);
+  padding: 14px;
+  min-width: 0;
+}
+
+.queueHead {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+
+.searchWrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.searchIcon {
+  position: absolute;
+  left: 10px;
+  color: var(--ink-muted);
+  pointer-events: none;
+}
+
+.searchInput {
+  padding-left: 32px;
+}
+
+.queueTabs {
+  width: 100%;
+}
+
+.queueTabs :global([role="tab"]) {
+  padding: 0 8px;
+  font-size: 11.5px;
+}
+
+.queueList {
+  display: grid;
+  gap: 8px;
+  max-height: 640px;
+  overflow-y: auto;
+  padding-right: 2px;
+  min-width: 0;
+}
+
+.ticketItem {
+  display: grid;
+  gap: 7px;
+  width: 100%;
+  padding: 11px 12px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-inner);
+  background: var(--bg-surface);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color var(--dur-1) var(--ease),
+    background-color var(--dur-1) var(--ease);
+}
+
+.ticketItem:hover {
+  border-color: var(--border-strong);
+  background: var(--bg-hover);
+}
+
+.ticketItem[aria-pressed="true"] {
+  border-color: var(--accent-blue);
+  background: color-mix(in srgb, var(--accent-blue) 6%, var(--bg-surface));
+  box-shadow: inset 3px 0 0 var(--accent-blue);
+}
+
+.ticketItemTop {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.ticketNumber {
+  font-family: var(--font-code);
+  font-size: 11.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--accent-blue);
+}
+
+.chipRow {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+}
+
+.ticketSubject {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.38;
+  color: var(--ink-primary);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.ticketItemMeta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 10px;
+  font-family: var(--font-code);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-muted);
+}
+
+.ticketSubMeta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.msgCount {
+  padding: 1px 6px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-tag);
+  background: var(--bg-recessed);
+  font-family: var(--font-code);
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-secondary);
+  white-space: nowrap;
+}
+
+.queueEmpty {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  padding: 20px 14px;
+  border: 1px dashed var(--border-dashed);
+  border-radius: var(--radius-inner);
+  background: var(--bg-recessed);
+}
+
+.emptyTitle {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-primary);
+}
+
+.emptyBody {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--ink-muted);
+}
+
+/* Detail & conversation pane ---------------------------------------------- */
+
+.detailCard {
+  display: grid;
+  gap: var(--s4);
+  padding: 18px 20px;
+  min-width: 0;
+}
+
+.detailHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--s3);
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--border-default);
+}
+
+.detailTitleBlock {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  flex: 1 1 320px;
+}
+
+.detailEyebrow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.detailTitle {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.3;
+  letter-spacing: -0.02em;
+  color: var(--ink-primary);
+  overflow-wrap: anywhere;
+}
+
+.detailActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.metaBar {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px 14px;
+  padding: 12px 14px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-inner);
+  background: var(--bg-recessed);
+}
+
+.metaCell {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.metaKey {
+  font-family: var(--font-code);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+}
+
+.metaVal {
+  font-family: var(--font-code);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-primary);
+  overflow-wrap: anywhere;
+}
+
+.traceLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--accent-blue);
+  font-family: var(--font-code);
+  font-size: 12px;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  overflow-wrap: anywhere;
+}
+
+.traceLink:hover {
+  color: var(--accent-text);
+}
+
+/* Admin triage bar -------------------------------------------------------- */
+
+.triagePanel {
+  display: grid;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--status-info-border);
+  border-radius: var(--radius-inner);
+  background: color-mix(in srgb, var(--status-info-bg) 55%, var(--bg-surface));
+}
+
+.triageHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.triageTitle {
+  margin: 0;
+  font-family: var(--font-code);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--status-info-ink);
+}
+
+.triageControls {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
+  gap: 10px;
+  align-items: end;
+}
+
+/* Conversation feed ------------------------------------------------------- */
+
+.threadSection {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+
+.sectionHeading {
+  margin: 0;
+  font-family: var(--font-code);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+}
+
+.threadList {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+
+.messageCard {
+  display: grid;
+  gap: 8px;
+  padding: 12px 14px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-inner);
+  background: var(--bg-surface);
+}
+
+.messageCard[data-role="admin"] {
+  border-color: var(--status-info-border);
+  background: color-mix(in srgb, var(--status-info-bg) 35%, var(--bg-surface));
+}
+
+.messageCard[data-internal="true"] {
+  border-color: var(--status-warn-border);
+  background: var(--status-warn-bg);
+}
+
+.messageHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+}
+
+.authorGroup {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.authorName {
+  font-family: var(--font-code);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-primary);
+  overflow-wrap: anywhere;
+}
+
+.roleBadge {
+  padding: 1px 6px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-tag);
+  background: var(--bg-recessed);
+  color: var(--ink-secondary);
+  font-family: var(--font-code);
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.roleBadge[data-role="admin"] {
+  border-color: var(--status-info-border);
+  background: var(--status-info-bg);
+  color: var(--status-info-ink);
+}
+
+.internalBadge {
+  padding: 1px 7px;
+  border: 1px solid var(--status-warn-border);
+  border-radius: var(--radius-tag);
+  background: var(--bg-surface);
+  color: var(--status-warn-ink);
+  font-family: var(--font-code);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.messageTime {
+  font-family: var(--font-code);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-muted);
+  white-space: nowrap;
+}
+
+.messageBody {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.58;
+  color: var(--ink-secondary);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.messageCard[data-internal="true"] .messageBody {
+  color: var(--ink-primary);
+}
+
+/* Reply composer ---------------------------------------------------------- */
+
+.composer {
+  display: grid;
+  gap: 10px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border-default);
+}
+
+.composer[data-internal="true"] .composerInput {
+  border-color: var(--status-warn-border);
+  background: color-mix(in srgb, var(--status-warn-bg) 45%, var(--bg-surface));
+}
+
+.composerFooter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.composerHint {
+  font-family: var(--font-code);
+  font-size: 11px;
+  color: var(--ink-muted);
+}
+
+.composerActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Create modal form ------------------------------------------------------- */
+
+.modalForm {
+  display: grid;
+  gap: 14px;
+}
+
+.formGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.slaWindowNote {
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-control);
+  background: var(--bg-recessed);
+  font-family: var(--font-code);
+  font-size: 11px;
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-secondary);
+}
+
+.pendingNote {
+  font-family: var(--font-code);
+  font-size: 11px;
+  color: var(--ink-muted);
+}
+
+/* Responsive -------------------------------------------------------------- */
+
+@media (max-width: 1080px) {
+  .desk {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .queueList {
+    max-height: 360px;
+  }
+
+  .triageControls {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 900px) {
+  .metricsStrip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 560px) {
+  .metricsStrip {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .detailCard {
+    padding: 14px;
+  }
+
+  .triageControls {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .formGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

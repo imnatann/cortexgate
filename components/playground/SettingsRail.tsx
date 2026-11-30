@@ -2,6 +2,7 @@
 
 import { useId, useState, type ReactNode } from "react";
 import Toggle from "@/components/ui/Toggle";
+import SelectMenu from "@/components/ui/SelectMenu";
 import { ChevronDownIcon } from "@/components/ui/icons";
 import { classNames, pct, usd } from "@/lib/format";
 import styles from "@/app/playground/playground.module.css";
@@ -150,19 +151,33 @@ export default function SettingsRail({
           open={openSections.routing}
           onToggle={() => setOpenSections((prev) => ({ ...prev, routing: !prev.routing }))}
         >
-          <label className="cg-visually-hidden" htmlFor={strategyId}>
+          <span className="cg-visually-hidden" id={`${strategyId}-label`}>
             Routing strategy
-          </label>
-          <select
+          </span>
+          <SelectMenu
             id={strategyId}
-            className={classNames("select", styles.railSelect)}
+            ariaLabelledBy={`${strategyId}-label`}
             value={strategy}
-            onChange={(event) => onStrategy(event.currentTarget.value)}
-          >
-            <option value="lowest-rate">Lowest pool rate</option>
-            <option value="lowest-ttft">Lowest TTFT</option>
-            <option value="sticky-cache">Sticky cache priority</option>
-          </select>
+            onChange={onStrategy}
+            minMenuWidth={240}
+            options={[
+              {
+                value: "lowest-rate",
+                label: "Lowest pool rate",
+                hint: "Maximize savings below list",
+              },
+              {
+                value: "lowest-ttft",
+                label: "Lowest TTFT",
+                hint: "Route to fastest edge PoP",
+              },
+              {
+                value: "sticky-cache",
+                label: "Sticky cache priority",
+                hint: "Preserve warm KV prefix affinity",
+              },
+            ]}
+          />
         </RailSection>
 
         <RailSection

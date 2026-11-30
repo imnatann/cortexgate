@@ -11,7 +11,8 @@ interface SpendBarProps {
 const TRACK: CSSProperties = {
   position: "relative",
   width: "100%",
-  height: "4px",
+  height: "6px",
+  borderRadius: "var(--radius-pill)",
   background: "color-mix(in srgb, var(--fg) 9%, transparent)",
   overflow: "hidden",
 };
@@ -19,6 +20,7 @@ const TRACK: CSSProperties = {
 const FILL: CSSProperties = {
   display: "block",
   height: "100%",
+  borderRadius: "var(--radius-pill)",
   transition: "width 160ms ease",
 };
 
@@ -60,7 +62,11 @@ export function SpendBar({ value, cap, label, className }: SpendBarProps) {
   const pct = Math.min(100, Math.max(0, ratio * 100));
 
   const fillColor =
-    ratio > 0.95 ? "var(--danger-fg)" : ratio >= 0.8 ? "var(--warn-fg)" : "var(--accent)";
+    ratio > 0.95
+      ? "var(--danger-fg)"
+      : ratio >= 0.8
+        ? "var(--warn-fg)"
+        : "var(--accent-blue, var(--status-info-ink))";
 
   const labelId = label
     ? `spend-${label.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`

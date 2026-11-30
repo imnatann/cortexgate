@@ -1,22 +1,41 @@
-import { eq } from "drizzle-orm";
+import { asc, eq, inArray } from "drizzle-orm";
+import { catalogCache } from "@/lib/cache";
+import { upstreamBreakers } from "@/lib/circuit-breaker";
 import { comboSteps, combos, models, pops } from "@/lib/db/schema";
 import { getDb } from "@/lib/db/queries";
-import { verifyKey } from "@/lib/db/keys";
+import {
+  getUserBalanceMicros,
+  releaseQuotaReservation,
+  reserveQuota,
+  verifyKey,
+} from "@/lib/db/keys";
+import { hashRequestPayload, lookupIdempotentResponse, storeIdempotentResponse } from "@/lib/idempotency";
+import { recordGatewayOutcome, recordLatency } from "@/lib/observability";
 import { resolvePrice } from "@/lib/providers/billing";
-import { acquire } from "@/lib/providers/concurrency";
-import { respond } from "@/lib/providers/gateway";
+import { acquireDistributed } from "@/lib/providers/concurrency";
+import { getEgressDispatcher } from "@/lib/providers/egress";
+import { respond, type FailoverTarget } from "@/lib/providers/gateway";
 import { getProvider, upstreamModel } from "@/lib/providers/registry";
 import { loadProviderSettings, resolveConfig } from "@/lib/providers/settings";
 import type { ChatMessage, ChatRequest, ProviderAdapter } from "@/lib/providers/types";
+import { consumeRateLimit } from "@/lib/rate-limit";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const fail = (status: number, type: string, message: string, headers?: Record<string, string>) =>
-  Response.json({ error: { type, message } }, { status, headers });
+const fail = (status: number, type: string, message: string, headers?: Record<string, string>) => {
+  recordGatewayOutcome({ status });
+  return Response.json({ error: { type, message } }, { status, headers });
+};
 
 /** Characters/4, floored at one token, which is how the playground already estimates usage. */
 const countTokens = (text: string) => Math.max(1, Math.ceil(text.length / 4));
+
+function clientIp(request: Request): string {
+  const forwarded = (request.headers.get("x-forwarded-for") ?? "").split(",")[0]?.trim();
+  const realIp = request.headers.get("x-real-ip")?.trim();
+  return forwarded || realIp || "local";
+}
 
 interface RawRequest {
   model?: unknown;
@@ -52,8 +71,6 @@ function parseBody(raw: RawRequest): { request: ChatRequest & { maxTokens: numbe
       model: raw.model,
       messages,
       stream: raw.stream === true,
-      // The cap is a pre-flight estimate; the actual charge comes from upstream-reported usage
-      // and can differ for non-English prompts.
       maxTokens: typeof raw.max_tokens === "number" ? raw.max_tokens : 1024,
       ...(typeof raw.temperature === "number" ? { temperature: raw.temperature } : {}),
       ...(typeof raw.top_p === "number" ? { topP: raw.top_p } : {}),
@@ -75,6 +92,20 @@ export async function POST(request: Request) {
     );
   }
 
+  const ipLimit = await consumeRateLimit(db, `gw:ip:${clientIp(request)}`, 60, 2);
+  if (!ipLimit.allowed) {
+    return fail(
+      429,
+      "rate_limit_exceeded",
+      `Too many requests from this IP. Retry after ${ipLimit.retryAfterSec}s.`,
+      {
+        "retry-after": String(ipLimit.retryAfterSec),
+        "x-ratelimit-limit": String(ipLimit.limit),
+        "x-ratelimit-remaining": String(ipLimit.remaining),
+      },
+    );
+  }
+
   // Keys are verified against the stored SHA-256, so a display prefix is not a credential.
   const token = (request.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "").trim();
   if (token.length < 10) {
@@ -82,6 +113,20 @@ export async function POST(request: Request) {
   }
   const key = await verifyKey(token);
   if (!key) return fail(401, "authentication_error", "No API key matches that prefix.");
+
+  const keyLimit = await consumeRateLimit(db, `gw:key:${key.id}`, 120, 4);
+  if (!keyLimit.allowed) {
+    return fail(
+      429,
+      "rate_limit_exceeded",
+      `API key \`${key.name}\` exceeded its request rate limit. Retry after ${keyLimit.retryAfterSec}s.`,
+      {
+        "retry-after": String(keyLimit.retryAfterSec),
+        "x-ratelimit-limit": String(keyLimit.limit),
+        "x-ratelimit-remaining": String(keyLimit.remaining),
+      },
+    );
+  }
 
   let raw: RawRequest;
   try {
@@ -93,14 +138,85 @@ export async function POST(request: Request) {
   if ("error" in parsed) return fail(400, "invalid_request_error", parsed.error);
   const { request: chat } = parsed;
 
-  const catalog = await db.select().from(models);
-  const routes = await db.select().from(combos);
-  const route = routes.find((row) => row.slug === chat.model);
-  const steps = route ? await db.select().from(comboSteps).where(eq(comboSteps.comboId, route.id)) : [];
-  // A combo answers from its PRIMARY step, the same step the studio labels as the entry point.
-  const primary = steps.find((step) => step.position === 0);
-  const modelId = route ? primary?.modelId : chat.model;
-  const model = catalog.find((row) => row.id === modelId);
+  const wanted = (
+    request.headers.get("x-cortexgate-provider") ??
+    process.env.CORTEXGATE_PROVIDER ??
+    ""
+  )
+    .trim()
+    .toLowerCase();
+
+  const idempotencyKey = request.headers.get("idempotency-key")?.trim() ?? "";
+  const requestHash =
+    idempotencyKey && !chat.stream
+      ? hashRequestPayload({ keyId: key.id, wanted, chat })
+      : "";
+
+  if (idempotencyKey && !chat.stream) {
+    const existing = await lookupIdempotentResponse(
+      db,
+      idempotencyKey,
+      "/api/v1/chat/completions",
+      requestHash,
+    );
+    if (existing.kind === "conflict") {
+      return fail(
+        409,
+        "idempotency_conflict",
+        "Idempotency-Key was already used with a different request payload.",
+      );
+    }
+    if (existing.kind === "replay") {
+      recordGatewayOutcome({ status: existing.statusCode, replayed: true });
+      return new Response(existing.body, {
+        status: existing.statusCode,
+        headers: {
+          "content-type": "application/json; charset=utf-8",
+          ...existing.headers,
+          "x-idempotent-replay": "true",
+        },
+      });
+    }
+  }
+
+  const lookupStarted = performance.now();
+  const routeBundle = await catalogCache.getOrLoad(`route:${chat.model}`, async () => {
+    const [route] = await db
+      .select()
+      .from(combos)
+      .where(eq(combos.slug, chat.model))
+      .limit(1);
+    const steps = route
+      ? await db
+          .select()
+          .from(comboSteps)
+          .where(eq(comboSteps.comboId, route.id))
+          .orderBy(asc(comboSteps.position))
+      : [];
+    const ids = route ? steps.map((s) => s.modelId) : [chat.model];
+    const matchedModels = ids.length
+      ? await db.select().from(models).where(inArray(models.id, ids))
+      : [];
+    return { route: route ?? null, steps, matchedModels };
+  }, 15_000) as {
+    route: (typeof combos.$inferSelect) | null;
+    steps: (typeof comboSteps.$inferSelect)[];
+    matchedModels: (typeof models.$inferSelect)[];
+  };
+  recordLatency("db_query_ms", performance.now() - lookupStarted);
+
+  const { route, steps, matchedModels } = routeBundle;
+  if (route && !route.isSystem && route.userId !== null && route.userId !== key.userId) {
+    return fail(
+      403,
+      "permission_error",
+      `Combo \`${route.slug}\` belongs to another workspace.`,
+    );
+  }
+
+  const primaryStep = steps.find((step) => step.position === 0);
+  const primaryModelId = route ? primaryStep?.modelId : chat.model;
+  const model = matchedModels.find((row) => row.id === primaryModelId);
   if (!model) {
     return fail(
       404,
@@ -115,14 +231,18 @@ export async function POST(request: Request) {
     return fail(403, "permission_error", `Key \`${key.name}\` is not scoped to \`${routeName}\`.`);
   }
 
+  if (key.userId) {
+    const balanceMicros = await getUserBalanceMicros(db, key.userId);
+    if (balanceMicros <= 0) {
+      return fail(
+        402,
+        "insufficient_balance",
+        "Insufficient workspace wallet balance. Deposit credits on /wallet to continue.",
+      );
+    }
+  }
+
   const allSettings = await loadProviderSettings();
-  const wanted = (
-    request.headers.get("x-cortexgate-provider") ??
-    process.env.CORTEXGATE_PROVIDER ??
-    ""
-  )
-    .trim()
-    .toLowerCase();
 
   let provider: ProviderAdapter | null = null;
   if (wanted !== "") {
@@ -134,8 +254,6 @@ export async function POST(request: Request) {
         `Unknown provider \`${wanted}\`. Known: ${allSettings.map((entry) => entry.id).join(", ")}.`,
       );
     }
-    // Refuse up front when the caller pinned a provider that cannot be reached, instead of silently
-    // answering from a different upstream than the one they asked for.
     if (!known.configured) {
       return known.missing === "disabled"
         ? fail(503, "provider_unavailable", `Provider \`${wanted}\` is disabled. Enable it on /providers.`)
@@ -147,17 +265,105 @@ export async function POST(request: Request) {
     }
     provider = getProvider(known.id) ?? null;
   } else {
-    // Ambiguous means simulated: a request is never sent to a guessed upstream.
     const usable = allSettings.filter((entry) => entry.configured);
     provider = usable.length === 1 ? (getProvider(usable[0]!.id) ?? null) : null;
   }
-  const config = provider
-    ? (await resolveConfig(provider)).config
-    : { baseUrl: "", apiKey: "" };
+
+  // Build full ordered failover chain (combo steps 1..N) filtered by ceiling & serving flag.
+  const failoverChain: FailoverTarget[] = [];
+  if (route) {
+    for (const step of steps) {
+      if (step.position <= 0) continue;
+      const stepModel = matchedModels.find((row) => row.id === step.modelId);
+      if (!stepModel) continue;
+      const candidateSettings = allSettings.find(
+        (entry) =>
+          entry.configured &&
+          entry.models.some((row) => row.modelId === stepModel.id && row.serving),
+      );
+      const candidateProvider = candidateSettings ? getProvider(candidateSettings.id) : undefined;
+      if (!candidateSettings || !candidateProvider) continue;
+      const candidatePrice = resolvePrice({
+        poolInMicros: stepModel.poolInMicros,
+        poolOutMicros: stepModel.poolOutMicros,
+        listInMicros: stepModel.listInMicros,
+        listOutMicros: stepModel.listOutMicros,
+        askPct:
+          candidateSettings.models.find((row) => row.modelId === stepModel.id)?.askPct ??
+          candidateSettings.askPct ??
+          null,
+      });
+      if (route.priceCeilingMicros > 0 && candidatePrice.inMicros > route.priceCeilingMicros) {
+        continue;
+      }
+      const resolvedFallback = await resolveConfig(candidateProvider);
+      if (resolvedFallback.config.apiKey === "") continue;
+      let fallbackDispatcher: unknown;
+      try {
+        fallbackDispatcher = getEgressDispatcher(resolvedFallback.egressIp);
+      } catch {
+        continue;
+      }
+      failoverChain.push({
+        provider: candidateProvider,
+        config: resolvedFallback.config,
+        upstreamModelId: upstreamModel(stepModel.id, candidateProvider),
+        maxConcurrent: candidateSettings.maxConcurrent,
+        model: {
+          id: stepModel.id,
+          poolInMicros: stepModel.poolInMicros,
+          poolOutMicros: stepModel.poolOutMicros,
+        },
+        price: candidatePrice,
+        accountId: resolvedFallback.accountId,
+        accountLabel: resolvedFallback.accountLabel,
+        egressIpId: resolvedFallback.egressIp?.id ?? null,
+        egressIpLabel: resolvedFallback.egressIp?.label ?? null,
+        egressDispatcher: fallbackDispatcher,
+      });
+    }
+  }
+
+  if (provider && !upstreamBreakers.canPass(provider.id) && failoverChain.length === 0) {
+    recordGatewayOutcome({ status: 503, circuitOpen: true });
+    return fail(
+      503,
+      "circuit_open",
+      `Provider \`${provider.label}\` circuit breaker is temporarily open. Retry shortly.`,
+      { "retry-after": "5" },
+    );
+  }
+
+  const resolvedPrimary = provider
+    ? await resolveConfig(provider)
+    : {
+        config: { baseUrl: "", apiKey: "" },
+        enabled: true,
+        accountId: null,
+        accountLabel: null,
+        egressIp: null,
+      };
+  if (provider && resolvedPrimary.config.apiKey === "") {
+    return fail(
+      503,
+      "provider_unavailable",
+      `Provider \`${provider.id}\` has no eligible active account under its Static IP policy.`,
+    );
+  }
+  let primaryDispatcher: unknown;
+  try {
+    primaryDispatcher = getEgressDispatcher(resolvedPrimary.egressIp);
+  } catch (error) {
+    return fail(
+      503,
+      "provider_unavailable",
+      error instanceof Error ? error.message : "Invalid static egress proxy URL configuration.",
+    );
+  }
+  const config = resolvedPrimary.config;
 
   const settings = provider ? allSettings.find((entry) => entry.id === provider.id) : undefined;
   const modelRow = settings?.models.find((entry) => entry.modelId === model.id);
-  // The ask price is the provider's discount off the official list price; `null` means list price.
   const price = resolvePrice({
     poolInMicros: model.poolInMicros,
     poolOutMicros: model.poolOutMicros,
@@ -167,11 +373,11 @@ export async function POST(request: Request) {
   });
 
   const promptTokens = countTokens(chat.messages.map((message) => message.content).join("\n"));
-  // Pre-flight estimate only: the charge comes from upstream-reported usage, priced at the ask rate.
   const worstCase = Math.round(
     (promptTokens * price.inMicros + chat.maxTokens * price.outMicros) / 1_000_000,
   );
-  if (key.spendMicros + worstCase > key.capMicros) {
+  const reserved = await reserveQuota(db, key.id, worstCase);
+  if (!reserved) {
     return fail(
       402,
       "insufficient_quota",
@@ -179,12 +385,17 @@ export async function POST(request: Request) {
     );
   }
 
-  const edge = await db.select().from(pops).orderBy(pops.code).limit(1);
+  const edgeCode = (await catalogCache.getOrLoad("pop:primary", async () => {
+    const [row] = await db.select({ code: pops.code }).from(pops).orderBy(pops.code).limit(1);
+    return row?.code ?? "SGP-01";
+  }, 60_000)) as string;
 
-  // One slot per upstream request: the provider's `maxConcurrent` is a real ceiling, not a label.
   const limit = settings?.maxConcurrent ?? 4;
-  const release = provider ? acquire(provider.id, limit) : () => {};
+  const release = provider
+    ? await acquireDistributed(db, provider.id, limit)
+    : async () => {};
   if (release === null) {
+    await releaseQuotaReservation(db, key.id, worstCase);
     return fail(
       429,
       "concurrency_limit",
@@ -193,70 +404,54 @@ export async function POST(request: Request) {
     );
   }
 
-  // A throw between the reservation and `respond` — a sealed config row that will not open, a
-  // database error — must still free the slot, or the provider sits at its ceiling forever.
   try {
-    // Failover is the combo's second step, and only when that model is served by a configured
-    // provider with serving enabled: an unconfigured or switched-off hop is just a second way to fail.
-    const second = steps.find((step) => step.position === 1);
-    const secondModel = second ? catalog.find((row) => row.id === second.modelId) : undefined;
-    const secondSettings = secondModel
-      ? allSettings.find(
-          (entry) =>
-            entry.configured &&
-            entry.models.some((row) => row.modelId === secondModel.id && row.serving),
-        )
-      : undefined;
-    const secondProvider = secondSettings ? getProvider(secondSettings.id) : undefined;
-    const failover =
-      secondModel && secondSettings && secondProvider
-        ? {
-            provider: secondProvider,
-            config: (await resolveConfig(secondProvider)).config,
-            upstreamModelId: upstreamModel(secondModel.id, secondProvider),
-            // The fallback is a real upstream: it needs its own ceiling, not the primary's slot.
-            maxConcurrent: secondSettings.maxConcurrent,
-            model: {
-              id: secondModel.id,
-              poolInMicros: secondModel.poolInMicros,
-              poolOutMicros: secondModel.poolOutMicros,
-            },
-            price: resolvePrice({
-              poolInMicros: secondModel.poolInMicros,
-              poolOutMicros: secondModel.poolOutMicros,
-              listInMicros: secondModel.listInMicros,
-              listOutMicros: secondModel.listOutMicros,
-              askPct:
-                secondSettings.models.find((row) => row.modelId === secondModel.id)?.askPct ??
-                secondSettings.askPct ??
-                null,
-            }),
-          }
-        : undefined;
-
-    return await respond({
+    const response = await respond({
       db,
       key: { id: key.id },
+      userId: key.userId,
       model: { id: model.id, poolInMicros: model.poolInMicros, poolOutMicros: model.poolOutMicros },
       providerId: provider?.id ?? null,
+      accountId: resolvedPrimary.accountId,
+      accountLabel: resolvedPrimary.accountLabel,
+      egressIpId: resolvedPrimary.egressIp?.id ?? null,
+      egressIpLabel: resolvedPrimary.egressIp?.label ?? null,
+      egressDispatcher: primaryDispatcher,
       routeName,
-      pop: edge[0]?.code ?? "SGP-01",
+      pop: edgeCode,
       provider,
       config,
       upstreamModelId: provider ? upstreamModel(model.id, provider) : model.id,
       request: chat,
-      // The trace id is the traces primary key: a collision would roll back a charge for a request
-      // that already streamed, so it needs far more than a timestamp's worth of entropy.
       requestId: `req_${crypto.randomUUID().replace(/-/g, "")}`,
       signal: request.signal,
       price,
       serving: modelRow ? modelRow.serving : true,
+      reservedMicros: worstCase,
+      hedgeMs: route?.hedgeMs,
       onRelease: release,
-      ...(failover ? { failover } : {}),
+      ...(failoverChain.length > 0 ? { failoverChain } : {}),
     });
+
+    if (idempotencyKey && !chat.stream && response.status === 200) {
+      const cloned = response.clone();
+      const bodyText = await cloned.text();
+      await storeIdempotentResponse(db, {
+        key: idempotencyKey,
+        route: "/api/v1/chat/completions",
+        requestHash,
+        statusCode: response.status,
+        headers: {
+          "x-cortexgate-trace-id": response.headers.get("x-cortexgate-trace-id") ?? "",
+          "x-cortexgate-provider": response.headers.get("x-cortexgate-provider") ?? "simulated",
+        },
+        body: bodyText,
+      });
+    }
+
+    return response;
   } catch (error) {
-    // Idempotent, so a `respond` that already released is unaffected.
-    release();
+    await release();
+    await releaseQuotaReservation(db, key.id, worstCase).catch(() => undefined);
     throw error;
   }
 }
@@ -272,6 +467,7 @@ export async function GET() {
       protocol: provider.protocol,
       configured: provider.configured,
       enabled: provider.enabled,
+      circuitState: upstreamBreakers.stateOf(provider.id),
     })),
   });
 }

@@ -1,13 +1,14 @@
 "use client";
 
 import { useState } from "react";
-import ConsoleShell from "@/components/console/ConsoleShell";
+import ConsoleShell, { type ConsoleShellUser } from "@/components/console/ConsoleShell";
 import type { EdgeBadge } from "@/lib/db/queries";
 import InlineNotice from "@/components/ui/InlineNotice";
 import AreaChart from "@/components/ui/charts/AreaChart";
 import BarChart from "@/components/ui/charts/BarChart";
 import NodeTable from "@/components/publisher/NodeTable";
 import PayoutSettings from "@/components/publisher/PayoutSettings";
+import { SilkCanvas } from "@/components/ui/SilkCanvas";
 import { setNodeActive } from "@/app/publisher/actions";
 import { publisherEarnings, publisherKpi, type PublisherNode } from "@/lib/data";
 import { compactTokens, pct, usd } from "@/lib/format";
@@ -30,10 +31,14 @@ export default function PublisherView({
   nodes,
   balance,
   edgeBadge,
+  user,
+  openTicketsCount,
 }: {
   nodes: PublisherNode[];
   balance: number;
   edgeBadge: EdgeBadge;
+  user?: ConsoleShellUser | null;
+  openTicketsCount?: number;
 }) {
   const [notice, setNotice] = useState<"withdraw" | null>(null);
 
@@ -49,6 +54,8 @@ export default function PublisherView({
       eyebrow="Two-sided inference liquidity pool"
       balance={balance}
       edgeBadge={edgeBadge}
+      user={user}
+      openTicketsCount={openTicketsCount}
     >
       <p className={styles.lede}>
         Contribute unused API tiers or self-hosted GPU endpoints into the global pool and earn
@@ -63,7 +70,8 @@ export default function PublisherView({
       ) : null}
 
       <section className={styles.kpiStrip} aria-label="Publisher pool summary">
-        <article className={styles.kpiCell}>
+        <article className={`silk-aurora-card ${styles.kpiCell} ${styles.kpiHero}`}>
+          <SilkCanvas />
           <p className={styles.kpiLabel}>Unclaimed USDC payout</p>
           <p className={styles.kpiFigure}>{usd(publisherKpi.unclaimedUsd)}</p>
           <p className={styles.kpiDelta}>
@@ -79,7 +87,7 @@ export default function PublisherView({
           </button>
         </article>
 
-        <article className={styles.kpiCell}>
+        <article className={`cg-card ${styles.kpiCell}`}>
           <p className={styles.kpiLabel}>30-day routed volume</p>
           <p className={styles.kpiFigure}>{compactTokens(publisherKpi.routed30d)}</p>
           <p className={styles.kpiDelta}>
@@ -90,7 +98,7 @@ export default function PublisherView({
           </p>
         </article>
 
-        <article className={styles.kpiCell}>
+        <article className={`cg-card ${styles.kpiCell}`}>
           <p className={styles.kpiLabel}>Active nodes online</p>
           <p className={styles.kpiFigure} aria-live="polite">
             {activeCount}
@@ -108,7 +116,7 @@ export default function PublisherView({
           </p>
         </article>
 
-        <article className={styles.kpiCell}>
+        <article className={`cg-card ${styles.kpiCell}`}>
           <p className={styles.kpiLabel}>Pool health score</p>
           <p className={styles.kpiFigure}>
             {publisherKpi.healthScore.toFixed(1)}

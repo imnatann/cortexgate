@@ -1,5 +1,14 @@
 "use client";
 
+import {
+  RANGE_COOKIE,
+  SIDEBAR_COOKIE,
+  allowsPreferenceCookies,
+  readBrowserCookie,
+  writeBrowserCookie,
+} from "@/lib/cookies";
+import SelectMenu from "@/components/ui/SelectMenu";
+
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
@@ -30,15 +39,39 @@ import {
   TerminalIcon,
   WalletIcon,
 } from "@/components/ui/icons";
+import type { UserRole } from "@/lib/data";
 import type { EdgeBadge } from "@/lib/db/queries";
 import { usd } from "@/lib/format";
 
 type NavIcon = ComponentType<{ size?: number; className?: string }>;
 
+function TicketIcon({ size = 15, className }: { size?: number; className?: string }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.5}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden="true"
+      focusable="false"
+    >
+      <path d="M4 7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v2.5a2.5 2.5 0 0 0 0 5V17a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-2.5a2.5 2.5 0 0 0 0-5V7Z" />
+      <path d="M9.5 10.5h5M9.5 13.5h3.5" />
+    </svg>
+  );
+}
+
 interface NavItem {
   label: string;
   href: string;
   icon: NavIcon;
+  badge?: string;
+  badgeTone?: "muted" | "accent" | "balance";
 }
 
 interface NavGroup {
@@ -46,35 +79,59 @@ interface NavGroup {
   items: NavItem[];
 }
 
-const NAV_GROUPS: NavGroup[] = [
-  {
-    title: "Core",
-    items: [
-      { label: "Overview", href: "/dashboard", icon: GaugeIcon },
-      { label: "Playground", href: "/playground", icon: TerminalIcon },
-      { label: "Model Orderbook", href: "/models", icon: LayersIcon },
-      { label: "Server Combos", href: "/combos", icon: RouteIcon },
-    ],
-  },
-  {
-    title: "Developer",
-    items: [
-      { label: "API Keys", href: "/keys", icon: KeyIcon },
-      { label: "Request Logs", href: "/logs", icon: LedgerIcon },
-      { label: "Upstream Providers", href: "/providers", icon: ServerIcon },
-      { label: "Guardrails", href: "/status#guardrails", icon: ShieldIcon },
-    ],
-  },
-  {
-    title: "Marketplace & Docs",
-    items: [
-      { label: "Credits Wallet", href: "/wallet", icon: WalletIcon },
-      { label: "Publisher Pool", href: "/publisher", icon: ServerIcon },
-      { label: "API Docs", href: "/docs", icon: CodeIcon },
-      { label: "Edge Status", href: "/status", icon: GlobeIcon },
-    ],
-  },
-];
+function buildNavGroups(role: UserRole | undefined, openTicketsCount?: number): NavGroup[] {
+  const ticketBadge =
+    typeof openTicketsCount === "number" && openTicketsCount > 0
+      ? String(openTicketsCount)
+      : undefined;
+
+  const groups: NavGroup[] = [
+    {
+      title: "Gateway",
+      items: [
+        { label: "Overview", href: "/dashboard", icon: GaugeIcon },
+        { label: "Playground", href: "/playground", icon: TerminalIcon },
+        { label: "Model Orderbook", href: "/models", icon: LayersIcon, badge: "154", badgeTone: "muted" },
+        { label: "Server Combos", href: "/combos", icon: RouteIcon, badge: "STUDIO", badgeTone: "accent" },
+      ],
+    },
+    {
+      title: "Operations",
+      items: [
+        { label: "API Keys", href: "/keys", icon: KeyIcon },
+        { label: "Request Logs", href: "/logs", icon: LedgerIcon },
+        {
+          label: "Support Tickets",
+          href: "/tickets",
+          icon: TicketIcon,
+          badge: ticketBadge,
+          badgeTone: "accent",
+        },
+        { label: "Edge & Guardrails", href: "/status", icon: GlobeIcon },
+      ],
+    },
+    {
+      title: "Billing & Docs",
+      items: [
+        { label: "Credits Wallet", href: "/wallet", icon: WalletIcon, badgeTone: "balance" },
+        { label: "API Docs", href: "/docs", icon: CodeIcon },
+      ],
+    },
+  ];
+
+  if (role === "admin") {
+    groups.push({
+      title: "Admin",
+      items: [
+        { label: "Control Tower", href: "/admin", icon: ShieldIcon },
+        { label: "Upstream & Static IPs", href: "/providers", icon: ServerIcon },
+        { label: "Publisher Pool", href: "/publisher", icon: LayersIcon },
+      ],
+    });
+  }
+
+  return groups;
+}
 
 const RANGES = [
   { value: "24h", label: "Last 24 hours" },
@@ -83,6 +140,11 @@ const RANGES = [
 ];
 
 const SIDEBAR_KEY = "cg-sidebar";
+
+export interface ConsoleShellUser {
+  email: string;
+  role: UserRole;
+}
 
 interface ConsoleShellProps {
   active: string;
@@ -95,6 +157,8 @@ interface ConsoleShellProps {
   balance: number;
   /** Nearest edge PoP, rendered in the chrome. */
   edgeBadge: EdgeBadge;
+  user?: ConsoleShellUser | null;
+  openTicketsCount?: number;
   children: ReactNode;
 }
 
@@ -107,6 +171,8 @@ export default function ConsoleShell({
   variant = "default",
   balance,
   edgeBadge,
+  user,
+  openTicketsCount,
   children,
 }: ConsoleShellProps) {
   const pathname = usePathname();
@@ -128,9 +194,12 @@ export default function ConsoleShell({
 
   useEffect(() => {
     try {
-      setCollapsed(window.localStorage.getItem(SIDEBAR_KEY) === "rail");
+      setCollapsed(
+        ((allowsPreferenceCookies() ? readBrowserCookie(SIDEBAR_COOKIE) : null) ??
+          window.localStorage.getItem(SIDEBAR_KEY)) === "rail",
+      );
     } catch {
-      /* storage can be blocked; the sidebar stays expanded for this session */
+      /* storage can be blocked */
     }
   }, []);
 
@@ -178,28 +247,41 @@ export default function ConsoleShell({
     };
   }, [menuOpen]);
 
+  function writeSidebarPreference(next: boolean) {
+    try {
+      window.localStorage.setItem(SIDEBAR_KEY, next ? "rail" : "full");
+    } catch {
+      /* ignore */
+    }
+    if (allowsPreferenceCookies()) {
+      writeBrowserCookie(SIDEBAR_COOKIE, next ? "rail" : "full");
+    }
+  }
+
   function toggleCollapsed() {
     setCollapsed((current) => {
       const next = !current;
-      try {
-        window.localStorage.setItem(SIDEBAR_KEY, next ? "rail" : "full");
-      } catch {
-        /* storage can be blocked; the rail still toggles for this session */
-      }
+      writeSidebarPreference(next);
       return next;
     });
   }
 
   function handleRangeChange(next: string) {
     setRange(next);
+    if (allowsPreferenceCookies()) {
+      writeBrowserCookie(RANGE_COOKIE, encodeURIComponent(next));
+    }
     const target = next === "24h" ? pathname : `${pathname}?range=${next}`;
     router.replace(target, { scroll: false });
   }
 
   const rangeLabel = RANGES.find((entry) => entry.value === range)?.label ?? "Last 24 hours";
-  const trail = breadcrumb ?? `Console / ${title}`;
+  const slugCrumb = active === "/" ? "overview" : active.replace(/^\//, "");
   const rail = collapsed;
   const shortAddress = "0x8a...4f";
+  const navGroups = buildNavGroups(user?.role, openTicketsCount);
+  const roleLabel = user ? (user.role === "admin" ? "ADMIN" : "USER") : null;
+  const displayIdentity = user ? user.email : shortAddress;
 
   return (
     <div className="cg-shell" data-rail={rail ? "true" : "false"}>
@@ -212,9 +294,10 @@ export default function ConsoleShell({
         aria-label="Console navigation"
       >
         <div className="cg-shell__brand">
-          <Link className="cg-shell__brandlink" href="/dashboard" aria-label="CortexGate console home">
-            <Logo size={24} wordmark={!rail} />
+          <Link className="cg-shell__brandlink" href="/" aria-label="CortexGate home">
+            <Logo size={20} wordmark={!rail} />
           </Link>
+          {!rail ? <span className="cg-shell__live">LIVE</span> : null}
           <button
             type="button"
             className="cg-shell__railToggle"
@@ -250,13 +333,14 @@ export default function ConsoleShell({
         </div>
 
         <nav className="cg-shell__nav" aria-label="Console sections">
-          {NAV_GROUPS.map((group) => (
+          {navGroups.map((group) => (
             <div className="cg-shell__group" key={group.title}>
               <p className="cg-shell__groupTitle">{group.title}</p>
               <ul className="cg-shell__list">
                 {group.items.map((item) => {
                   const Icon = item.icon;
                   const isActive = item.href === active;
+                  const badgeText = item.badgeTone === "balance" ? usd(balance) : item.badge;
                   return (
                     <li key={item.href}>
                       <Link
@@ -268,9 +352,17 @@ export default function ConsoleShell({
                         title={rail ? item.label : undefined}
                       >
                         <span className="cg-shell__linkIcon" aria-hidden="true">
-                          <Icon size={16} />
+                          <Icon size={15} />
                         </span>
                         <span className="cg-shell__linkLabel">{item.label}</span>
+                        {!rail && badgeText ? (
+                          <span
+                            className="cg-shell__linkBadge"
+                            data-tone={item.badgeTone ?? "muted"}
+                          >
+                            {badgeText}
+                          </span>
+                        ) : null}
                       </Link>
                     </li>
                   );
@@ -290,23 +382,12 @@ export default function ConsoleShell({
           </Link>
         </div>
 
-        <span
-          className="cg-shell__sandbox"
-          title="Balances, traces and publisher payouts on this console are generated demo data."
-        >
-          <span aria-hidden="true">i</span>
-          Sandbox data
-        </span>
-
-        <div className="cg-shell__legal">
-          <Link className="cg-shell__legalLink" href="/terms">
-            Terms
+        <div className="cg-shell__footRow">
+          <Link className="cg-shell__footLink" href="/">
+            ← Landing
           </Link>
-          <Link className="cg-shell__legalLink" href="/privacy">
-            Privacy
-          </Link>
-          <Link className="cg-shell__legalLink" href="/refund-policy">
-            Refunds
+          <Link className="cg-shell__footLink" href="/auth">
+            Account
           </Link>
         </div>
       </aside>
@@ -336,12 +417,15 @@ export default function ConsoleShell({
               <MenuIcon size={16} />
             </button>
             <nav className="cg-shell__breadcrumbNav" aria-label="Breadcrumb">
-              <p className="cg-shell__breadcrumb">{trail}</p>
+              <p className="cg-shell__breadcrumb">
+                <span className="cg-shell__crumbPrefix">cortexgate /</span>{" "}
+                <strong className="cg-shell__crumbActive">{breadcrumb ?? slugCrumb}</strong>
+              </p>
             </nav>
           </div>
 
           <div className="cg-shell__search">
-            <SearchDialog label="Search models, combos, request IDs" variant="pill" />
+            <SearchDialog label="Search routes, models" variant="pill" />
           </div>
 
           <div className="cg-shell__barRight">
@@ -351,21 +435,19 @@ export default function ConsoleShell({
               <span className="cg-shell__edgeMs">{edgeBadge.ms}ms</span>
             </Link>
 
-            <label className="cg-visually-hidden" htmlFor={rangeId}>
+            <span className="cg-visually-hidden" id={rangeId}>
               Time range
-            </label>
-            <select
-              id={rangeId}
-              className="cg-shell__select"
+            </span>
+            <SelectMenu
+              ariaLabelledBy={rangeId}
+              size="sm"
+              align="end"
+              minMenuWidth={164}
+              className="cg-shell__rangeMenu"
               value={range}
-              onChange={(event) => handleRangeChange(event.currentTarget.value)}
-            >
-              {RANGES.map((option) => (
-                <option key={option.value} value={option.value}>
-                  {option.label}
-                </option>
-              ))}
-            </select>
+              onChange={handleRangeChange}
+              options={RANGES}
+            />
 
             <ThemeSwitcher />
 
@@ -377,21 +459,49 @@ export default function ConsoleShell({
                 aria-expanded={menuOpen}
                 aria-controls={menuId}
                 aria-haspopup="menu"
-                aria-label={`Account menu, wallet ${shortAddress}`}
+                aria-label={
+                  user
+                    ? `Account menu, ${user.email}, role ${user.role}`
+                    : `Account menu, wallet ${shortAddress}`
+                }
                 onClick={() => setMenuOpen((open) => !open)}
               >
-                <span className="cg-shell__avatarText">{shortAddress}</span>
+                {roleLabel ? (
+                  <span className="cg-shell__rolePill" data-role={user?.role}>
+                    {roleLabel}
+                  </span>
+                ) : null}
+                <span className="cg-shell__avatarText" data-fallback={!user ? "true" : "false"}>
+                  {displayIdentity}
+                </span>
                 <ChevronDownIcon size={12} className="cg-shell__chevron" />
               </button>
               {menuOpen ? (
                 <div className="cg-shell__menu" id={menuId} role="menu" aria-label="Account">
-                  <p className="cg-shell__menuHead">Signed in as {shortAddress}</p>
+                  <div className="cg-shell__menuHead">
+                    <span className="cg-shell__menuIdentity" title={displayIdentity}>
+                      {user ? user.email : `Signed in as ${shortAddress}`}
+                    </span>
+                    {roleLabel ? (
+                      <span className="cg-shell__rolePill" data-role={user?.role}>
+                        {roleLabel}
+                      </span>
+                    ) : null}
+                  </div>
+                  <Link className="cg-shell__menuItem" role="menuitem" href="/tickets">
+                    Support tickets
+                  </Link>
                   <Link className="cg-shell__menuItem" role="menuitem" href="/wallet">
                     Credits wallet
                   </Link>
                   <Link className="cg-shell__menuItem" role="menuitem" href="/keys">
                     API keys
                   </Link>
+                  {user?.role === "admin" ? (
+                    <Link className="cg-shell__menuItem" role="menuitem" href="/admin">
+                      Control Tower
+                    </Link>
+                  ) : null}
                   <form action={signOut} role="none">
                     <button type="submit" role="menuitem" className="cg-shell__menuItem cg-shell__signout">
                       Sign out
@@ -400,6 +510,10 @@ export default function ConsoleShell({
                 </div>
               ) : null}
             </div>
+
+            <Link href="/wallet" className="btn btn-solid cg-shell__topupCta">
+              + Top up
+            </Link>
           </div>
         </header>
 
@@ -425,13 +539,13 @@ export default function ConsoleShell({
 
 const SHELL_CSS = `
 .cg-shell {
-  --cg-sidebar-w: var(--sidebar-w, 228px);
-  --cg-header-h: var(--header-h, 52px);
-  --cg-container: var(--container, 1480px);
+  --cg-sidebar-w: var(--sidebar-w, 240px);
+  --cg-header-h: var(--header-h, 56px);
+  --cg-container: var(--container, 1280px);
   --cg-gutter: var(--gutter, 24px);
   min-height: 100vh;
-  background: var(--bg);
-  color: var(--fg);
+  background: var(--bg-canvas);
+  color: var(--ink-primary);
 }
 .cg-shell__sidebar {
   position: fixed;
@@ -440,33 +554,35 @@ const SHELL_CSS = `
   width: var(--cg-sidebar-w);
   display: flex;
   flex-direction: column;
-  background: var(--bg-subtle);
-  border-right: 1px solid var(--border);
+  background: var(--surface-sidebar);
+  border-right: 1px solid var(--border-default);
   transition: width 160ms ease;
 }
 .cg-shell__brand {
   flex: 0 0 auto;
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   height: var(--cg-header-h);
-  padding: 0 8px 0 16px;
-  border-bottom: 1px solid var(--border);
+  padding: 0 12px 0 16px;
 }
 .cg-shell__brandlink {
   display: inline-flex;
   align-items: center;
   min-width: 0;
-  color: var(--fg);
+  color: var(--ink-primary);
   text-decoration: none;
 }
-.cg-shell__brandlink:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: 2px;
-}
-.cg-shell__brandlink .cg-logo-word {
-  font-size: 12px;
-  letter-spacing: 0.14em;
+.cg-shell__live {
+  padding: 2px 6px;
+  border-radius: var(--radius-tag);
+  border: 1px solid var(--status-ok-border);
+  background: var(--status-ok-bg);
+  color: var(--status-ok-ink);
+  font-family: var(--font-code);
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
 }
 .cg-shell__railToggle {
   flex: 0 0 auto;
@@ -478,19 +594,16 @@ const SHELL_CSS = `
   height: 26px;
   padding: 0;
   border: 1px solid transparent;
+  border-radius: var(--radius-control);
   background: transparent;
-  color: var(--fg-muted);
+  color: var(--ink-muted);
   cursor: pointer;
   transition: color 120ms ease, background-color 120ms ease, border-color 120ms ease;
 }
 .cg-shell__railToggle:hover {
-  color: var(--fg);
-  background: var(--surface-hover);
-  border-color: var(--border);
-}
-.cg-shell__railToggle:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: 2px;
+  color: var(--ink-primary);
+  background: var(--bg-hover);
+  border-color: var(--border-default);
 }
 .cg-shell__drawerClose {
   display: none;
@@ -498,32 +611,28 @@ const SHELL_CSS = `
   justify-content: center;
   width: 32px;
   height: 32px;
-  padding: 0;
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-control);
   background: transparent;
-  color: var(--fg-secondary);
+  color: var(--ink-secondary);
   cursor: pointer;
 }
-.cg-shell__drawerClose:hover { color: var(--fg); background: var(--surface-hover); }
-.cg-shell__drawerClose:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
-
 .cg-shell__nav {
   flex: 1 1 auto;
   overflow-y: auto;
   overflow-x: hidden;
-  padding: 6px 8px 12px;
+  padding: 6px 12px 12px;
 }
-.cg-shell__group + .cg-shell__group { margin-top: 2px; }
+.cg-shell__group + .cg-shell__group { margin-top: 14px; }
 .cg-shell__groupTitle {
-  margin: 0;
-  padding: 14px 8px 6px;
-  font-family: var(--font-mono), ui-monospace, monospace;
-  font-size: 12px;
+  margin: 0 0 4px;
+  padding: 4px 10px;
+  font-family: var(--font-code);
+  font-size: 10px;
   font-weight: 500;
-  letter-spacing: 0.1em;
+  letter-spacing: 0.08em;
   text-transform: uppercase;
-  /* Structural label, not meta text: secondary ink holds 4.5:1 on the sidebar well. */
-  color: var(--fg-secondary);
+  color: var(--ink-muted);
 }
 .cg-shell__list {
   list-style: none;
@@ -531,139 +640,134 @@ const SHELL_CSS = `
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 1px;
+  gap: 2px;
 }
 .cg-shell__link {
   position: relative;
   display: flex;
   align-items: center;
-  gap: 9px;
-  min-height: 32px;
-  padding: 6px 8px;
-  color: var(--fg-secondary);
-  font-size: 13px;
+  gap: 8px;
+  min-height: 34px;
+  padding: 6px 10px;
+  border-radius: var(--radius-control);
+  color: var(--ink-secondary);
+  font-size: 12.5px;
   line-height: 1.3;
   text-decoration: none;
   transition: background-color 120ms ease, color 120ms ease;
 }
-.cg-shell__link:hover { background: var(--surface-hover); color: var(--fg); }
-.cg-shell__link:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: -2px;
+.cg-shell__link:hover {
+  background: var(--bg-surface);
+  color: var(--ink-primary);
 }
 .cg-shell__link[data-active="true"] {
-  background: var(--accent-soft);
-  color: var(--fg);
-  font-weight: 500;
+  background: var(--ink-primary);
+  color: var(--ink-inverse);
+  font-weight: 600;
 }
-.cg-shell__link[data-active="true"]::before {
-  content: "";
-  position: absolute;
-  left: 0;
-  top: 50%;
-  transform: translateY(-50%);
-  width: 2px;
-  height: 16px;
-  background: var(--accent);
+.cg-shell__link[data-active="true"] .cg-shell__linkIcon {
+  color: var(--ink-inverse);
 }
-.cg-shell__link[data-active="true"] .cg-shell__linkIcon { color: var(--accent); }
 .cg-shell__linkIcon {
   flex: 0 0 auto;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  color: var(--fg-muted);
+  color: var(--ink-muted);
 }
-.cg-shell__link:hover .cg-shell__linkIcon { color: var(--fg-secondary); }
+.cg-shell__link:hover .cg-shell__linkIcon { color: var(--ink-primary); }
 .cg-shell__linkLabel {
   min-width: 0;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
+.cg-shell__linkBadge {
+  margin-left: auto;
+  font-family: var(--font-code);
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 1.3;
+}
+.cg-shell__linkBadge[data-tone="muted"] {
+  color: var(--ink-muted);
+}
+.cg-shell__link[data-active="true"] .cg-shell__linkBadge[data-tone="muted"] {
+  color: color-mix(in srgb, var(--ink-inverse) 75%, transparent);
+}
+.cg-shell__linkBadge[data-tone="accent"] {
+  padding: 1px 5px;
+  border-radius: var(--radius-tag);
+  background: color-mix(in srgb, var(--accent-coral) 14%, transparent);
+  color: var(--accent-text);
+  font-size: 9px;
+}
+.cg-shell__link[data-active="true"] .cg-shell__linkBadge[data-tone="accent"] {
+  background: color-mix(in srgb, var(--ink-inverse) 16%, transparent);
+  color: var(--ink-inverse);
+}
+.cg-shell__linkBadge[data-tone="balance"] {
+  color: var(--status-ok-ink);
+  font-weight: 600;
+}
+.cg-shell__link[data-active="true"] .cg-shell__linkBadge[data-tone="balance"] {
+  color: var(--ink-inverse);
+}
+
 .cg-shell__balance {
   flex: 0 0 auto;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  margin: 8px;
+  margin: 8px 12px;
   padding: 8px 10px;
-  border: 1px solid var(--border);
-  background: var(--surface);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-inner);
+  background: var(--bg-surface);
 }
 .cg-shell__balanceValue {
-  font-family: var(--font-mono), ui-monospace, monospace;
+  font-family: var(--font-code);
   font-size: 13px;
-  font-weight: 500;
-  letter-spacing: -0.01em;
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
-  color: var(--fg);
-  white-space: nowrap;
+  color: var(--ink-primary);
 }
 .cg-shell__topup {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 3px 6px;
-  border: 1px solid var(--border);
-  background: transparent;
-  color: var(--fg-secondary);
-  font-size: 12px;
+  padding: 3px 8px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-control);
+  background: var(--bg-recessed);
+  color: var(--ink-secondary);
+  font-size: 11.5px;
   font-weight: 500;
-  line-height: 1.4;
   text-decoration: none;
-  white-space: nowrap;
   transition: color 120ms ease, background-color 120ms ease, border-color 120ms ease;
 }
 .cg-shell__topup:hover {
-  color: var(--accent);
-  background: var(--accent-soft);
-  border-color: var(--accent);
+  color: var(--ink-primary);
+  border-color: var(--ink-primary);
 }
-.cg-shell__topup:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 
-.cg-shell__legal {
+.cg-shell__footRow {
   flex: 0 0 auto;
   display: flex;
-  flex-wrap: wrap;
-  gap: 0 12px;
-  padding: 0 8px 8px;
-}
-.cg-shell__legalLink {
-  display: inline-flex;
   align-items: center;
-  min-height: 44px;
-  color: var(--fg-muted);
-  font-size: 13px;
-  line-height: 1.4;
+  justify-content: space-between;
+  padding: 12px 16px;
+  border-top: 1px solid var(--border-default);
+  font-family: var(--font-code);
+  font-size: 11px;
+  color: var(--ink-muted);
+}
+.cg-shell__footLink {
+  color: var(--ink-muted);
   text-decoration: none;
 }
-.cg-shell__legalLink:hover { color: var(--fg-secondary); text-decoration: underline; }
-.cg-shell__legalLink:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
-
-.cg-shell__sandbox {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  align-self: flex-start;
-  margin: 0 8px 4px;
-  padding: 2px 8px;
-  border: 1px solid var(--border-default);
-  color: var(--fg-muted);
-  font-size: 12px;
-  line-height: 1.5;
-}
-.cg-shell__sandbox > span {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 12px;
-  height: 12px;
-  border: 1px solid currentColor;
-  font-size: 9px;
-  line-height: 1;
-}
+.cg-shell__footLink:hover { color: var(--ink-primary); }
 
 @media (min-width: 901px) {
   .cg-shell[data-rail="true"] .cg-shell__sidebar { width: 64px; }
@@ -674,16 +778,15 @@ const SHELL_CSS = `
     justify-content: center;
     gap: 0;
     padding-inline: 0;
-    min-height: 38px;
+    min-height: 36px;
   }
   .cg-shell[data-rail="true"] .cg-shell__linkLabel { display: none; }
   .cg-shell[data-rail="true"] .cg-shell__groupTitle {
     font-size: 0;
-    letter-spacing: 0;
     height: 1px;
     margin: 10px 6px;
     padding: 0;
-    background: var(--border);
+    background: var(--border-default);
     overflow: hidden;
   }
   .cg-shell[data-rail="true"] .cg-shell__nav { padding-inline: 8px; }
@@ -693,11 +796,9 @@ const SHELL_CSS = `
     margin: 8px 6px;
     padding: 8px 4px;
   }
-  .cg-shell[data-rail="true"] .cg-shell__balanceValue { font-size: 12px; letter-spacing: 0; }
+  .cg-shell[data-rail="true"] .cg-shell__balanceValue { font-size: 11px; }
   .cg-shell[data-rail="true"] .cg-shell__topupLabel { display: none; }
-  .cg-shell[data-rail="true"] .cg-shell__topup { padding: 2px 6px; }
-  .cg-shell[data-rail="true"] .cg-shell__legal { display: none; }
-  .cg-shell[data-rail="true"] .cg-shell__sandbox { display: none; }
+  .cg-shell[data-rail="true"] .cg-shell__footRow { display: none; }
 }
 
 .cg-shell__body {
@@ -714,14 +815,13 @@ const SHELL_CSS = `
   flex: 0 0 auto;
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
   height: var(--cg-header-h);
   padding: 0 var(--cg-gutter);
-  border-bottom: 1px solid var(--border);
-  background: var(--bg);
-  background: color-mix(in srgb, var(--bg) 88%, transparent);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
+  border-bottom: 1px solid var(--border-default);
+  background: var(--header-bg);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
 }
 .cg-shell__barLeft {
   display: flex;
@@ -733,32 +833,30 @@ const SHELL_CSS = `
 .cg-shell__breadcrumbNav { min-width: 0; }
 .cg-shell__breadcrumb {
   margin: 0;
-  font-family: var(--font-mono), ui-monospace, monospace;
+  font-family: var(--font-code);
   font-size: 12px;
-  letter-spacing: 0.04em;
-  color: var(--fg-muted);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.cg-shell__crumbPrefix { color: var(--ink-muted); }
+.cg-shell__crumbActive { color: var(--ink-primary); font-weight: 600; }
 .cg-shell__navToggle {
   display: none;
   align-items: center;
   justify-content: center;
   width: 32px;
   height: 32px;
-  padding: 0;
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-control);
   background: transparent;
-  color: var(--fg-secondary);
+  color: var(--ink-secondary);
   cursor: pointer;
 }
-.cg-shell__navToggle:hover { color: var(--fg); background: var(--surface-hover); }
-.cg-shell__navToggle:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .cg-shell__search {
   display: flex;
-  flex: 0 1 300px;
-  min-width: 0;
+  flex: 0 1 256px;
+  min-width: 196px;
   margin-left: auto;
 }
 .cg-shell__search > * { width: 100%; min-width: 0; }
@@ -774,113 +872,129 @@ const SHELL_CSS = `
   gap: 6px;
   height: 32px;
   padding: 0 10px;
-  border: 1px solid var(--border);
-  background: var(--surface);
-  color: var(--fg-secondary);
-  font-family: var(--font-mono), ui-monospace, monospace;
-  font-size: 12px;
-  letter-spacing: 0.02em;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-control);
+  background: var(--bg-surface);
+  color: var(--ink-secondary);
+  font-family: var(--font-code);
+  font-size: 11.5px;
   text-decoration: none;
   white-space: nowrap;
-  transition: color 120ms ease, border-color 120ms ease, background-color 120ms ease;
 }
-.cg-shell__edge:hover {
-  color: var(--fg);
-  border-color: var(--border-strong);
-  background: var(--surface-hover);
-}
-.cg-shell__edge:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.cg-shell__edge:hover { border-color: var(--border-strong); color: var(--ink-primary); }
 .cg-shell__edgeDot {
   width: 6px;
   height: 6px;
-  background: var(--success-fg);
+  border-radius: var(--radius-pill);
+  background: var(--status-ok-ink);
   flex: 0 0 auto;
 }
-.cg-shell__edgeMs { color: var(--fg-muted); }
-.cg-shell__select {
-  appearance: none;
-  height: 32px;
-  padding: 0 26px 0 10px;
-  border: 1px solid var(--border);
-  background-color: var(--surface);
-  color: var(--fg-secondary);
-  font-family: var(--font-mono), ui-monospace, monospace;
-  font-size: 12px;
-  letter-spacing: 0.02em;
-  cursor: pointer;
-  background-image: linear-gradient(45deg, transparent 50%, var(--fg-muted) 50%),
-    linear-gradient(135deg, var(--fg-muted) 50%, transparent 50%);
-  background-position: calc(100% - 13px) 50%, calc(100% - 9px) 50%;
-  background-size: 4px 4px, 4px 4px;
-  background-repeat: no-repeat;
-  transition: border-color 120ms ease, color 120ms ease;
+.cg-shell__edgeMs { color: var(--ink-muted); }
+.cg-shell__rangeMenu {
+  width: auto;
+  min-width: 134px;
 }
-.cg-shell__select:hover { color: var(--fg); border-color: var(--border-strong); }
-.cg-shell__select:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
-.cg-shell__select option { background: var(--surface); color: var(--fg); }
-.cg-shell__avatarWrap { position: relative; }
+.cg-shell__avatarWrap { position: relative; flex: 0 0 auto; }
 .cg-shell__avatar {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
   height: 32px;
+  max-width: 240px;
   padding: 0 8px;
-  border: 1px solid var(--border);
-  background: transparent;
-  color: var(--fg-secondary);
-  font-family: var(--font-mono), ui-monospace, monospace;
-  font-size: 12px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-control);
+  background: var(--bg-surface);
+  color: var(--ink-secondary);
+  font-family: var(--font-code);
+  font-size: 11.5px;
+  white-space: nowrap;
   cursor: pointer;
-  transition: color 120ms ease, background-color 120ms ease, border-color 120ms ease;
 }
-.cg-shell__avatar:hover {
-  color: var(--fg);
-  background: var(--surface-hover);
-  border-color: var(--border-strong);
+.cg-shell__avatar:hover { color: var(--ink-primary); border-color: var(--border-strong); }
+.cg-shell__avatarText {
+  min-width: 0;
+  max-width: 148px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
-.cg-shell__avatar:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
-.cg-shell__chevron { color: var(--fg-muted); flex: 0 0 auto; }
+.cg-shell__rolePill {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 5px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-tag);
+  background: var(--bg-recessed);
+  color: var(--ink-secondary);
+  font-family: var(--font-code);
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  line-height: 1.3;
+  text-transform: uppercase;
+}
+.cg-shell__rolePill[data-role="admin"] {
+  border-color: var(--status-info-border);
+  background: var(--status-info-bg);
+  color: var(--status-info-ink);
+}
+.cg-shell__chevron { color: var(--ink-muted); flex: 0 0 auto; }
 .cg-shell__menu {
   position: absolute;
   right: 0;
   top: calc(100% + 6px);
   z-index: 45;
-  min-width: 196px;
-  padding: 4px;
-  border: 1px solid var(--border-strong);
-  background: var(--surface);
-  box-shadow: 0 16px 40px -16px rgba(0, 0, 0, 0.55);
+  min-width: 220px;
+  max-width: 280px;
+  padding: 6px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-card);
+  background: var(--bg-elevated);
+  box-shadow: var(--shadow-pop);
 }
 .cg-shell__menuHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
   margin: 4px 8px 6px;
   padding-bottom: 6px;
-  border-bottom: 1px solid var(--border);
-  font-family: var(--font-mono), ui-monospace, monospace;
-  font-size: 12px;
-  letter-spacing: 0.06em;
-  color: var(--fg-muted);
+  border-bottom: 1px solid var(--border-subtle);
+  font-family: var(--font-code);
+  font-size: 11px;
+  color: var(--ink-muted);
+}
+.cg-shell__menuIdentity {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .cg-shell__menuItem {
   display: block;
   padding: 7px 8px;
-  color: var(--fg-secondary);
-  font-size: 13px;
+  border-radius: var(--radius-control);
+  color: var(--ink-secondary);
+  font-size: 12.5px;
   text-decoration: none;
 }
-.cg-shell__menuItem:hover { background: var(--surface-hover); color: var(--fg); }
-.cg-shell__menuItem:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: -2px;
-}
-/* A submit button, not a link: it posts the sign-out action. */
+.cg-shell__menuItem:hover { background: var(--bg-hover); color: var(--ink-primary); }
 .cg-shell__signout {
   width: 100%;
   border: 0;
   background: none;
   font: inherit;
-  font-size: 13px;
+  font-size: 12.5px;
   text-align: left;
   cursor: pointer;
+}
+.cg-shell__topupCta {
+  height: 32px;
+  min-height: 32px;
+  padding-inline: 12px;
+  font-size: 12px;
 }
 
 .cg-shell__main {
@@ -888,7 +1002,7 @@ const SHELL_CSS = `
   width: 100%;
   max-width: var(--cg-container);
   margin-inline: auto;
-  padding: 24px var(--cg-gutter) 64px;
+  padding: 24px var(--cg-gutter) 56px;
 }
 .cg-shell__main:focus { outline: none; }
 .cg-shell__main[data-variant="workspace"] {
@@ -918,21 +1032,21 @@ const SHELL_CSS = `
 }
 .cg-shell__headerText { min-width: 0; }
 .cg-shell__eyebrow {
-  margin: 0 0 6px;
-  font-family: var(--font-mono), ui-monospace, monospace;
-  font-size: 12px;
-  font-weight: 500;
+  margin: 0 0 4px;
+  font-family: var(--font-code);
+  font-size: 10.5px;
+  font-weight: 600;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: var(--fg-muted);
+  color: var(--accent-text);
 }
 .cg-shell__title {
   margin: 0;
-  font-size: 20px;
+  font-size: 24px;
   line-height: 1.2;
-  letter-spacing: -0.02em;
-  font-weight: 600;
-  color: var(--fg);
+  letter-spacing: -0.025em;
+  font-weight: 700;
+  color: var(--ink-primary);
 }
 .cg-shell__actions {
   display: flex;
@@ -960,11 +1074,17 @@ const SHELL_CSS = `
   background: var(--overlay-scrim);
   backdrop-filter: blur(var(--overlay-blur));
   -webkit-backdrop-filter: blur(var(--overlay-blur));
-  cursor: default;
 }
 
+@media (max-width: 1180px) {
+  .cg-shell__avatarText { max-width: 108px; }
+}
 @media (max-width: 1100px) {
-  .cg-shell__search { flex-basis: 220px; }
+  .cg-shell__search { flex: 0 1 196px; min-width: 0; }
+  .cg-shell__edge { display: none; }
+}
+@media (max-width: 860px) {
+  .cg-shell__search { flex: 0 0 auto; min-width: 0; width: auto; }
 }
 @media (max-width: 900px) {
   .cg-shell__sidebar {
@@ -979,8 +1099,8 @@ const SHELL_CSS = `
   .cg-shell__navToggle { display: inline-flex; }
   .cg-shell__railToggle { display: none; }
   .cg-shell__drawerClose { display: inline-flex; margin-left: auto; }
-  .cg-shell__topbar { padding: 0 16px; gap: 10px; }
-  .cg-shell__main { padding: 20px 16px 56px; }
+  .cg-shell__topbar { padding: 0 16px; gap: 8px; }
+  .cg-shell__main { padding: 20px 16px 48px; }
   .cg-shell__main[data-variant="workspace"] {
     padding: 0;
     height: auto;
@@ -991,22 +1111,12 @@ const SHELL_CSS = `
     height: auto;
     flex: 0 0 auto;
   }
-  .cg-shell__breadcrumb { font-size: 12px; }
-  .cg-shell__search { flex: 1 1 40px; min-width: 32px; }
-  .cg-shell__select { display: none; }
+  .cg-shell__rangeMenu { display: none; }
 }
 @media (max-width: 640px) {
   .cg-shell__breadcrumbNav { display: none; }
-  .cg-shell__edgePop { display: none; }
-  .cg-shell__edgeMs { display: none; }
-  .cg-shell__avatarText { display: none; }
+  .cg-shell__avatarText[data-fallback="false"] { display: none; }
   .cg-shell__avatar { padding: 0 6px; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .cg-shell__sidebar,
-  .cg-shell__link,
-  .cg-shell__topup,
-  .cg-shell__railToggle,
-  .cg-shell__select { transition: none; }
+  .cg-shell__topupCta { display: none; }
 }
 `;

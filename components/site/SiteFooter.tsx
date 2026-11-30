@@ -1,6 +1,6 @@
 import Link from "next/link";
+import CookieSettingsButton from "@/components/site/CookieSettingsButton";
 import { Logo } from "@/components/brand/Logo";
-import { WarpFooterBanner } from "@/components/site/WarpFooterBanner";
 
 type FooterColumn = {
   heading: string;
@@ -12,29 +12,29 @@ const COLUMNS: FooterColumn[] = [
   {
     heading: "Platform",
     links: [
-      { label: "Model orderbook", href: "/models" },
-      { label: "Routing studio", href: "/combos" },
+      { label: "Orderbook", href: "/models" },
+      { label: "Routing Studio", href: "/combos" },
       { label: "Playground", href: "/playground" },
-      { label: "Credits wallet", href: "/wallet" },
+      { label: "Wallet", href: "/wallet" },
       { label: "About", href: "/about" },
     ],
   },
   {
     heading: "Developers",
     links: [
-      { label: "Documentation", href: "/docs" },
-      { label: "API keys", href: "/keys" },
-      { label: "Request logs", href: "/logs" },
-      { label: "Edge status", href: "/status" },
+      { label: "Docs", href: "/docs" },
+      { label: "API Keys", href: "/keys" },
+      { label: "Logs", href: "/logs" },
+      { label: "Edge Status", href: "/status" },
     ],
   },
   {
     heading: "Compliance",
     legal: true,
     links: [
-      { label: "Terms of service", href: "/terms" },
-      { label: "Privacy policy", href: "/privacy" },
-      { label: "Refund policy", href: "/refund-policy" },
+      { label: "Terms", href: "/terms" },
+      { label: "Privacy", href: "/privacy" },
+      { label: "Refunds", href: "/refund-policy" },
       { label: "Contact", href: "/contact" },
     ],
   },
@@ -47,13 +47,13 @@ export function SiteFooter() {
         <div className="cg-footer-grid">
           <div className="cg-footer-brand">
             <Link href="/" className="cg-brand" aria-label="CortexGate home">
-              <Logo size={24} wordmark />
+              <Logo size={20} wordmark />
             </Link>
             <p className="cg-footer-desc">
               One endpoint for pooled frontier models. Per-token billing, no monthly fee, publisher
               capacity metered at the edge.
             </p>
-            <p className="cg-footer-note">Demo build. Figures are illustrative.</p>
+            <p className="cg-footer-note">Aurora Paper · Concept clearinghouse build</p>
           </div>
 
           {COLUMNS.map((column) => (
@@ -83,10 +83,11 @@ export function SiteFooter() {
             <span>P99 3.8ms overhead</span>
             <span aria-hidden="true">·</span>
             <Link href="/status">Status</Link>
+            <span aria-hidden="true">·</span>
+            <CookieSettingsButton />
           </span>
         </div>
       </div>
-      <WarpFooterBanner />
     </footer>
   );
 }

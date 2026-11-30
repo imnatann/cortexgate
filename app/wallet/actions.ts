@@ -1,13 +1,25 @@
 "use server";
 
-import { desc, sql } from "drizzle-orm";
+import { desc, eq, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
+import { invalidateConsoleCache } from "@/lib/db/queries";
 import { requireSession } from "@/lib/auth-guard";
 import { getDb } from "@/lib/db/queries";
 import { ledgerEntries } from "@/lib/db/schema";
 
 const MICROS = 1_000_000;
-const RAILS = ["USDC", "USDC BASE", "USDC SOL"];
+const RAILS = [
+  "USDC",
+  "USDC SOL",
+  "USDC BASE",
+  "USDC ARB",
+  "CRYPTO",
+  "CRYPTO ETH",
+  "CRYPTO SOL",
+  "CRYPTO BTC",
+  "CRYPTO USDT",
+  "QRIS",
+];
 
 function db() {
   const client = getDb();
@@ -27,10 +39,20 @@ function stampNow(): string {
   return new Date().toISOString().slice(0, 16).replace("T", " ");
 }
 
+function safeRevalidate(path: string): void {
+  try {
+    revalidatePath(path);
+  } catch {
+    /* ignore outside Next.js runtime */
+  }
+}
+
 export async function recordDeposit(formData: FormData): Promise<string> {
-  await requireSession();
+  const session = await requireSession();
   const amount = Number(formData.get("amount"));
   const rail = String(formData.get("rail") ?? "").trim();
+  const rawKey = String(formData.get("idempotencyKey") ?? "").trim();
+  const idempotencyKey = rawKey.length > 0 && rawKey.length <= 128 ? rawKey : null;
   if (!Number.isFinite(amount) || amount < 1 || amount > 10_000) {
     throw new Error("Enter a deposit between $1 and $10,000");
   }
@@ -38,29 +60,57 @@ export async function recordDeposit(formData: FormData): Promise<string> {
 
   const amountMicros = Math.round(amount * MICROS);
 
-  await db().transaction(async (tx) => {
-    // Serialize deposits so two concurrent top-ups cannot read the same head balance.
-    await tx.execute(sql`select pg_advisory_xact_lock(hashtext('ledger_entries_deposit'))`);
-    const [head] = await tx
-      .select({ balanceAfterMicros: ledgerEntries.balanceAfterMicros })
-      .from(ledgerEntries)
-      // ids are monotonic hex (led_2xxx), so they break same-minute ties on the text date.
-      .orderBy(desc(ledgerEntries.recordedAt))
-      .limit(1);
+  let alreadyCredited = false;
+  try {
+    await db().transaction(async (tx) => {
+      if (idempotencyKey) {
+        const [existing] = await tx
+          .select({ id: ledgerEntries.id })
+          .from(ledgerEntries)
+          .where(eq(ledgerEntries.idempotencyKey, idempotencyKey))
+          .limit(1);
+        if (existing) {
+          alreadyCredited = true;
+          return;
+        }
+      }
 
-    await tx.insert(ledgerEntries).values({
-      id: `led_${hex(12)}`,
-      date: stampNow(),
-      type: "DEPOSIT",
-      rail,
-      reference: `dep_${hex(8)}`,
-      txHash: `0x${hex(48)}`,
-      tokens: 0,
-      amountMicros,
-      balanceAfterMicros: (head?.balanceAfterMicros ?? 0) + amountMicros,
+      // Serialize deposits per user so concurrent top-ups for one tenant cannot read the same head balance.
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`ledger:${session.userId}`}))`);
+      const [head] = await tx
+        .select({ balanceAfterMicros: ledgerEntries.balanceAfterMicros })
+        .from(ledgerEntries)
+        .where(eq(ledgerEntries.userId, session.userId))
+        .orderBy(desc(ledgerEntries.recordedAt), desc(ledgerEntries.id))
+        .limit(1);
+
+      await tx.insert(ledgerEntries).values({
+        id: `led_${hex(12)}`,
+        userId: session.userId,
+        date: stampNow(),
+        type: "DEPOSIT",
+        rail,
+        reference: `dep_${hex(8)}`,
+        txHash: `0x${hex(48)}`,
+        tokens: 0,
+        amountMicros,
+        balanceAfterMicros: (head?.balanceAfterMicros ?? 0) + amountMicros,
+        ...(idempotencyKey ? { idempotencyKey } : {}),
+      });
     });
-  });
+  } catch (error) {
+    const pg = error as { code?: string; constraint?: string };
+    if (pg.code === "23505" && pg.constraint === "ledger_entries_idempotency_idx") {
+      alreadyCredited = true;
+    } else {
+      throw error;
+    }
+  }
 
-  revalidatePath("/wallet");
+  if (!alreadyCredited) {
+    invalidateConsoleCache();
+    safeRevalidate("/wallet");
+    safeRevalidate("/admin");
+  }
   return "credited";
 }

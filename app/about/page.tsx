@@ -1,102 +1,136 @@
-import * as seo from "@/lib/seo";
+import type { Metadata } from "next";
 import Link from "next/link";
-import { SiteHeader } from "@/components/site/SiteHeader";
 import { SiteFooter } from "@/components/site/SiteFooter";
+import { SiteHeader } from "@/components/site/SiteHeader";
+import { SilkCanvas } from "@/components/ui/SilkCanvas";
+import {
+  catalogModelCount,
+  monthlyPlanUsd,
+  starterGrantUsd,
+} from "@/lib/data";
 import styles from "./about.module.css";
 
-export const metadata = seo.pageMetadata({
-  title: "About CortexGate: pooled inference",
+export const metadata: Metadata = {
+  title: "About · CortexGate",
   description:
-    "CortexGate pools publisher inference capacity behind one endpoint, bills per token with no subscription, and routes server-side with deterministic failover.",
-  path: "/about",
-});
+    "How CortexGate clears pooled frontier LLM capacity over a single OpenAI-compatible gateway.",
+};
 
-const STEPS = [
+const PILLARS = [
   {
-    title: "Pooled publisher capacity.",
-    body: "A request enters the nearest anycast edge and is matched to a publisher node that holds the requested model with a warm cache and spare throughput. Publishers are independent operators, and the pool is the sum of their listed capacity.",
+    code: "01 / TRANSPARENCY",
+    title: "Never downgraded.",
+    body: "Every routed upstream node is cryptographically benchmarked at dispatch time with 0% silent quantization and verified JSON tool parity.",
   },
   {
-    title: "Server-side combos with deterministic failover.",
-    body: "A combo names an ordered set of models. The router walks that order when a target times out or returns an upstream error, and each target is tried in the order you defined. Nothing is reordered by a hidden score.",
+    code: "02 / PRIVACY",
+    title: "RAM-only edge proxy.",
+    body: "Prompts and completions stream solely through volatile edge memory across 38 PoPs and never touch persistent disk storage.",
   },
   {
-    title: "Sticky prompt caching.",
-    body: "Identical prompt prefixes stay on the same publisher node while the prefix is warm. That lowers latency and reduces the input tokens you are billed for on repeat calls.",
+    code: "03 / SETTLEMENT",
+    title: "Per-token metering.",
+    body: "No recurring seat minimums or locked subscriptions. Prepaid credits settle exact input, cached, and output tokens per trace.",
   },
-];
+] as const;
 
 export default function AboutPage() {
   return (
     <>
       <SiteHeader active="/about" />
-
       <main id="main">
-        <div className="container">
-          <div className={styles.doc}>
-            <header className="section">
-              <div className="stack">
-                <span className="eyebrow">About</span>
-                <h1 className="h1 lp-hero-title">Pooled inference behind one endpoint</h1>
-                <p className="lede">
-                  CortexGate sells pooled frontier model capacity as a metered API. You fund
-                  credits, send requests to one endpoint, and settle per token. Every figure on
-                  this site is illustrative; nothing here is a live service.
-                </p>
+        <section className={`page-header-aura ${styles.hero}`}>
+          <SilkCanvas />
+          <div className="container">
+            <div className={styles.heroInner}>
+              <span className={styles.routeCrumb}>Route /About · Clearinghouse Architecture</span>
+              <h1 className={styles.heroTitle}>
+                An institutional clearinghouse for{" "}
+                <span className="text-luminous-blue">AI inference liquidity.</span>
+              </h1>
+              <p className={styles.heroLede}>
+                CortexGate aggregates frontier model subscriptions and unused publisher quotas behind a
+                single drop-in endpoint, routing live demand to the lowest-latency verified supplier
+                in real time.
+              </p>
+              <div className={styles.heroActions}>
+                <Link href="/auth" className="btn btn-solid">
+                  Claim ${starterGrantUsd} free credit →
+                </Link>
+                <Link href="/models" className="btn btn-outline">
+                  Inspect {catalogModelCount} live orderbook markets
+                </Link>
               </div>
-            </header>
-
-            <section className={styles.block} aria-labelledby="product">
-              <h2 className="h2" id="product">
-                What the product is
-              </h2>
-              <p className={styles.prose}>
-                Independent publishers list spare GPU capacity. CortexGate meters that capacity
-                and resells it per token behind one endpoint compatible with the OpenAI, Anthropic
-                and Responses surfaces, so a single key and base URL reach every pooled model.
-                There is no subscription, no monthly minimum and no seat count. You fund credits
-                once, and each request draws its exact token cost from that balance.
-              </p>
-            </section>
-
-            <section className={styles.block} aria-labelledby="routing">
-              <h2 className="h2" id="routing">
-                How routing works
-              </h2>
-              <ol className={styles.steps}>
-                {STEPS.map((step) => (
-                  <li key={step.title}>
-                    <p className={styles.prose}>
-                      <strong>{step.title}</strong> {step.body}
-                    </p>
-                  </li>
-                ))}
-              </ol>
-            </section>
-
-            <section className={styles.block} aria-labelledby="who">
-              <h2 className="h2" id="who">
-                Who runs it
-              </h2>
-              <p className={styles.prose}>
-                CortexGate is a concept interface published by CortexGate Protocol Inc. The
-                console, the gateway and the pages on this site are a design artefact, not a live
-                service.
-              </p>
-            </section>
-
-            <div className={styles.foot}>
-              <Link href="/contact" className="btn btn-solid">
-                Contact
-              </Link>
-              <Link href="/docs" className="btn btn-outline">
-                Read the docs
-              </Link>
             </div>
+          </div>
+        </section>
+
+        <div className={`container ${styles.bodySection}`}>
+          <section className={styles.pillarsGrid} aria-label="Core clearinghouse guarantees">
+            {PILLARS.map((pillar) => (
+              <article key={pillar.code} className={`cg-card ${styles.pillarCard}`}>
+                <span className={styles.pillarCode}>{pillar.code}</span>
+                <h2 className={styles.pillarTitle}>{pillar.title}</h2>
+                <p className={styles.pillarBody}>{pillar.body}</p>
+              </article>
+            ))}
+          </section>
+
+          <div className={styles.splitGrid}>
+            <section className={`cg-card ${styles.proseCard}`} aria-labelledby="how-cleared">
+              <h2 id="how-cleared">How pooled supply becomes a single gateway</h2>
+              <p>
+                Publishers connect verified tier-5 seats and reserved capacity into CortexGate nodes.
+                Each request submitted to <code className="mono">/v1/chat/completions</code> passes
+                through sticky prompt-prefix matching and real-time latency arbitrage before landing on
+                an active upstream supplier.
+              </p>
+              <p>
+                If an upstream supplier throws <code className="mono">429</code>, stalls past its
+                TTFT budget, or drifts in accuracy, the routing engine fails over mid-flight inside
+                your combo fallback chain while billing a single prepaid wallet.
+              </p>
+              <div className={styles.linkStrip}>
+                <Link href="/combos" className="btn btn-outline">
+                  Open Routing Studio
+                </Link>
+                <Link href="/docs" className="btn btn-outline">
+                  Read API Quickstart
+                </Link>
+                <Link href="/publisher" className="btn btn-outline">
+                  Become a Publisher
+                </Link>
+              </div>
+            </section>
+
+            <aside className={`cg-card ${styles.factCard}`} aria-label="Gateway specifications">
+              <span className={styles.pillarCode}>Exchange Tape</span>
+              <dl className={styles.factList}>
+                <div className={styles.factRow}>
+                  <dt className={styles.factLabel}>Indexed models</dt>
+                  <dd className={styles.factVal}>{catalogModelCount} frontier SKUs</dd>
+                </div>
+                <div className={styles.factRow}>
+                  <dt className={styles.factLabel}>Monthly seat fee</dt>
+                  <dd className={styles.factVal}>${monthlyPlanUsd} forever</dd>
+                </div>
+                <div className={styles.factRow}>
+                  <dt className={styles.factLabel}>Starter credit</dt>
+                  <dd className={styles.factVal}>${starterGrantUsd} zero-card</dd>
+                </div>
+                <div className={styles.factRow}>
+                  <dt className={styles.factLabel}>Anycast PoPs</dt>
+                  <dd className={styles.factVal}>38 global regions</dd>
+                </div>
+                <div className={styles.factRow}>
+                  <dt className={styles.factLabel}>Proxy P99 overhead</dt>
+                  <dd className={styles.factVal}>3.8 ms verified</dd>
+                </div>
+              </dl>
+            </aside>
           </div>
         </div>
       </main>
-
       <SiteFooter />
     </>
   );

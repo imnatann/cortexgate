@@ -48,14 +48,15 @@ const BASE: CSSProperties = {
   alignItems: "center",
   gap: "5px",
   minHeight: "18px",
-  padding: "1px 6px",
+  padding: "2px 8px",
   borderWidth: "1px",
   borderStyle: "solid",
-  fontFamily: "var(--font-sans), system-ui, sans-serif",
-  fontSize: "12px",
+  borderRadius: "var(--radius-tag)",
+  fontFamily: "var(--font-code), ui-monospace, monospace",
+  fontSize: "11px",
   fontWeight: 500,
   lineHeight: "14px",
-  letterSpacing: "0.01em",
+  letterSpacing: "0.02em",
   whiteSpace: "nowrap",
   verticalAlign: "middle",
 };
@@ -64,6 +65,7 @@ const DOT: CSSProperties = {
   flex: "0 0 auto",
   width: "6px",
   height: "6px",
+  borderRadius: "var(--radius-pill)",
   background: "currentColor",
 };
 

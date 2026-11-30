@@ -81,6 +81,8 @@ export interface Combo {
   reasoning: ReasoningEffort;
   priceCeilingMicros: number;
   hedgeMs: number;
+  userId?: string | null;
+  isSystem?: boolean;
 }
 
 export type TraceStatus = "200 OK" | "CACHE HIT" | "FAILOVER" | "BLOCKED";
@@ -103,6 +105,10 @@ export interface Trace {
   /** The ask percentage this request was billed at; absent when no provider priced it. */
   askPct?: number;
   note?: string;
+  userId?: string | null;
+  egressIpId?: string | null;
+  egressIpLabel?: string | null;
+  accountLabel?: string | null;
 }
 
 export type LedgerType = "DEPOSIT" | "USAGE SETTLEMENT" | "STARTER CREDIT";
@@ -117,6 +123,7 @@ export interface LedgerRow {
   tokens: number;
   amount: number;
   balanceAfter: number;
+  userId?: string | null;
 }
 
 export interface PublisherNode {
@@ -167,6 +174,105 @@ export interface ApiKeyRow {
   cap: number;
   lastUsed: string;
   zeroRetention: boolean;
+  createdAt: string;
+  userId?: string | null;
+}
+
+export type UserRole = "admin" | "user";
+export type ConsoleUserStatus = "active" | "suspended";
+
+export interface ConsoleUserRow {
+  id: string;
+  email: string;
+  name: string;
+  role: UserRole;
+  status: ConsoleUserStatus;
+  createdAt: string;
+  lastLoginAt: string | null;
+}
+
+export type EgressIpMode = "proxy_url" | "local_interface";
+export type EgressIpHealth = "healthy" | "degraded" | "offline";
+export type IpStrategy = "strict_sticky" | "round_robin" | "least_loaded";
+
+export interface EgressIpView {
+  id: string;
+  label: string;
+  ipAddress: string;
+  region: string;
+  mode: EgressIpMode;
+  hasProxyUrl: boolean;
+  maskedProxyUrl: string | null;
+  maxAccountsGlobal: number;
+  enabled: boolean;
+  healthStatus: EgressIpHealth;
+  lastLatencyMs: number | null;
+  lastCheckedAt: string | null;
+  notes: string;
+  createdAt: string;
+  assignedAccountCount?: number;
+}
+
+export type TicketCategory =
+  | "billing"
+  | "routing"
+  | "api_key"
+  | "provider"
+  | "account"
+  | "other";
+
+export type TicketPriority = "low" | "normal" | "high" | "urgent";
+
+export type TicketStatus =
+  | "open"
+  | "in_progress"
+  | "waiting_user"
+  | "resolved"
+  | "closed";
+
+export interface TicketRow {
+  id: string;
+  ticketNumber: string;
+  userId: string;
+  userEmail?: string;
+  userName?: string;
+  subject: string;
+  category: TicketCategory;
+  priority: TicketPriority;
+  status: TicketStatus;
+  assignedAdminId: string | null;
+  assignedAdminEmail?: string | null;
+  relatedTraceId: string | null;
+  relatedProviderId: string | null;
+  slaDueAt: string;
+  firstResponseAt: string | null;
+  resolvedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+  messageCount?: number;
+}
+
+export interface TicketMessageRow {
+  id: string;
+  ticketId: string;
+  authorId: string;
+  authorRole: UserRole;
+  authorEmail?: string;
+  authorName?: string;
+  body: string;
+  isInternal: boolean;
+  createdAt: string;
+}
+
+export interface AuditLogRow {
+  id: string;
+  actorUserId: string;
+  actorEmail: string;
+  actorRole: UserRole;
+  action: string;
+  targetType: string;
+  targetId: string;
+  detail: Record<string, unknown>;
   createdAt: string;
 }
 

@@ -2,14 +2,16 @@
 
 import Link from "next/link";
 import { useActionState, useState } from "react";
-import ConsoleShell from "@/components/console/ConsoleShell";
+import ConsoleShell, { type ConsoleShellUser } from "@/components/console/ConsoleShell";
 import type { EdgeBadge } from "@/lib/db/queries";
 import InlineNotice from "@/components/ui/InlineNotice";
 import StatusChip from "@/components/ui/StatusChip";
 import Tabs from "@/components/ui/Tabs";
 import Toggle from "@/components/ui/Toggle";
 import CopyButton from "@/components/ui/CopyButton";
+import Pagination, { paginateItems } from "@/components/ui/Pagination";
 import TopUpTerminal from "@/components/wallet/TopUpTerminal";
+import { SilkCanvas } from "@/components/ui/SilkCanvas";
 import { recordDeposit } from "@/app/wallet/actions";
 import {
   savedLifetimePct,
@@ -53,22 +55,30 @@ export default function WalletView({
   ledger,
   models,
   edgeBadge,
+  balance: initialBalance,
+  user,
+  openTicketsCount,
 }: {
   ledger: LedgerRow[];
   models: Model[];
   edgeBadge: EdgeBadge;
+  balance?: number;
+  user?: ConsoleShellUser | null;
+  openTicketsCount?: number;
 }) {
   const [credited, depositAction, depositPending] = useActionState(
     async (_previous: string | null, formData: FormData) => recordDeposit(formData),
     null,
   );
   const [filter, setFilter] = useState<LedgerFilter>("all");
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(12);
   const [receipt, setReceipt] = useState<{ reference: string; amount: number } | null>(null);
   const [autoReload, setAutoReload] = useState(true);
   const [threshold, setThreshold] = useState("10.00");
   const [reloadAmount, setReloadAmount] = useState("50.00");
 
-  const balance = ledger[0]?.balanceAfter ?? 0;
+  const balance = initialBalance ?? (ledger[0]?.balanceAfter ?? 0);
   const thresholdValue = parseAmount(threshold);
   const reloadValue = parseAmount(reloadAmount);
 
@@ -85,6 +95,7 @@ export default function WalletView({
   }
 
   const visibleRows = ledger.filter((row) => matchesFilter(row, filter));
+  const pagedRows = paginateItems(visibleRows, page, pageSize);
 
   return (
     <ConsoleShell
@@ -93,10 +104,18 @@ export default function WalletView({
       eyebrow="Pure pay-as-you-go · $0 monthly subscription"
       balance={balance}
       edgeBadge={edgeBadge}
+      user={user}
+      openTicketsCount={openTicketsCount}
       actions={
-        <Link className="btn btn-outline" href="/publisher">
-          Publisher payouts
-        </Link>
+        user?.role === "admin" ? (
+          <Link className="btn btn-outline" href="/publisher">
+            Publisher payouts
+          </Link>
+        ) : (
+          <Link className="btn btn-outline" href="/tickets">
+            Billing support
+          </Link>
+        )
       }
     >
       <p className={styles.lede}>
@@ -105,7 +124,11 @@ export default function WalletView({
       </p>
 
       <div className={styles.heroGrid}>
-        <section className={classNames("card", styles.balanceCard)} aria-labelledby="balance-heading">
+        <section
+          className={classNames("silk-aurora-card", styles.balanceCard)}
+          aria-labelledby="balance-heading"
+        >
+          <SilkCanvas />
           <h2 className={styles.cardTitle} id="balance-heading">
             Credit balance and auto-reload
           </h2>
@@ -247,7 +270,10 @@ export default function WalletView({
               label: `${entry.label} ${ledger.filter((row) => matchesFilter(row, entry.id)).length}`,
             }))}
             value={filter}
-            onChange={(id) => setFilter(id as LedgerFilter)}
+            onChange={(id) => {
+              setFilter(id as LedgerFilter);
+              setPage(1);
+            }}
             ariaLabel="Filter ledger rows"
             size="sm"
           />
@@ -309,7 +335,7 @@ export default function WalletView({
                   </tr>
                 </thead>
                 <tbody>
-                  {visibleRows.map((row) => {
+                  {pagedRows.items.map((row) => {
                     const isFiat = row.rail === "QRIS" || row.rail === "CARD";
                     const reference = isFiat ? row.reference : shortHash(row.txHash, 6, 6);
                     return (
@@ -368,6 +394,18 @@ export default function WalletView({
             </div>
           )}
         </div>
+        <Pagination
+          page={pagedRows.page}
+          pageSize={pagedRows.pageSize}
+          totalItems={pagedRows.totalItems}
+          onPageChange={setPage}
+          onPageSizeChange={(next) => {
+            setPageSize(next);
+            setPage(1);
+          }}
+          pageSizeOptions={[10, 12, 24, 50]}
+          itemLabel="ledger entries"
+        />
       </section>
     </ConsoleShell>
   );

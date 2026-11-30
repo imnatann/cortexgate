@@ -3,6 +3,9 @@
 import { Fragment } from "react";
 import InlineNotice from "@/components/ui/InlineNotice";
 import CopyButton from "@/components/ui/CopyButton";
+import SelectMenu, { type SelectOption } from "@/components/ui/SelectMenu";
+import { ProviderIcon } from "@/components/brand/ProviderIcon";
+import { LockIcon } from "@/components/ui/icons";
 import type { CachePolicy, Model } from "@/lib/data";
 import { classNames, pct, usd } from "@/lib/format";
 import styles from "@/app/combos/combos.module.css";
@@ -58,6 +61,8 @@ interface ChainEditorProps {
   steps: ChainStep[];
   dirty: boolean;
   invalid: boolean;
+  isSystem?: boolean;
+  readOnly?: boolean;
   notice: EditorNotice | null;
   testResult: EditorNotice | null;
   onModelChange: (uid: string, modelId: string) => void;
@@ -113,6 +118,8 @@ export default function ChainEditor({
   steps,
   dirty,
   invalid,
+  isSystem = false,
+  readOnly = false,
   notice,
   testResult,
   onModelChange,
@@ -124,13 +131,26 @@ export default function ChainEditor({
   onTestFailover,
 }: ChainEditorProps) {
   const { pool, list, discount } = blendRates(steps, modelById);
-  const canAdd = steps.length < models.length;
+  const canAdd = !readOnly && steps.length < models.length;
+  const modelOptions: SelectOption[] = models.map((option) => ({
+    value: option.id,
+    label: option.name,
+    hint: option.id,
+    badge: `${usd(option.poolIn, 2)}/1M`,
+    provider: option.provider,
+  }));
 
   return (
     <section className={styles.editor} aria-label="Combo editor">
       <div className={styles.editorBar}>
         <div className={styles.aliasGroup}>
           <span className={styles.alias}>{slug}</span>
+          {isSystem ? (
+            <span className={styles.systemBadge} data-locked={readOnly ? "true" : "false"}>
+              <LockIcon size={10} />
+              {readOnly ? "System · Read-only" : "System"}
+            </span>
+          ) : null}
           <CopyButton value={slug} label="Copy alias" variant="ghost" />
         </div>
         <div className={styles.barActions}>
@@ -145,7 +165,7 @@ export default function ChainEditor({
             type="button"
             className={classNames("btn", "btn-ghost", styles.compactBtn)}
             onClick={onDiscard}
-            disabled={!dirty}
+            disabled={readOnly || !dirty}
           >
             Discard
           </button>
@@ -153,7 +173,7 @@ export default function ChainEditor({
             type="button"
             className={classNames("btn", "btn-solid", styles.compactBtn)}
             onClick={onSave}
-            disabled={!dirty || invalid}
+            disabled={readOnly || !dirty || invalid}
           >
             Save changes
           </button>
@@ -161,6 +181,12 @@ export default function ChainEditor({
       </div>
 
       <div className={styles.notices} aria-live="polite">
+        {readOnly ? (
+          <InlineNotice tone="info" title="System combo is read-only">
+            Built-in system aliases are shared across workspaces and editable by platform admins
+            only. Use + New combo above to clone this chain under your own alias.
+          </InlineNotice>
+        ) : null}
         {notice ? (
           <InlineNotice tone={notice.tone} title={notice.title}>
             {notice.body}
@@ -188,7 +214,7 @@ export default function ChainEditor({
         <div className={styles.summary} aria-live="polite">
           <div className={styles.summaryCell}>
             <span className={styles.summaryLabel}>Blended pool rate</span>
-            <span className={styles.summaryValue}>
+            <span className={`${styles.summaryValue} ${styles.summaryBlue}`}>
               {usd(pool, 3)}
               <span className={styles.summaryUnit}>/1M</span>
             </span>
@@ -196,7 +222,7 @@ export default function ChainEditor({
           </div>
           <div className={styles.summaryCell}>
             <span className={styles.summaryLabel}>Blended discount</span>
-            <span className={styles.summaryValue}>-{pct(discount, 1)}</span>
+            <span className={`${styles.summaryValue} ${styles.summaryOk}`}>-{pct(discount, 1)}</span>
             <span className={styles.summaryNote}>Traffic weighted</span>
           </div>
           <div className={styles.summaryCell}>
@@ -221,19 +247,26 @@ export default function ChainEditor({
                   </li>
                 ) : null}
                 <li className={styles.step} data-primary={index === 0 ? "true" : "false"}>
+                  {index > 0 ? <span className={styles.trackIn} aria-hidden="true" /> : null}
+                  {index < steps.length - 1 ? (
+                    <span className={styles.trackOut} aria-hidden="true" />
+                  ) : null}
                   <div className={styles.stepHead}>
                     <span className={styles.stepOverline}>
                       <span className={styles.stepIndex}>
                         {String(index + 1).padStart(2, "0")}
                       </span>
                       <span className={styles.roleTag}>{roleLabel(index)}</span>
+                      {model?.provider ? (
+                        <ProviderIcon provider={model.provider} size={14} />
+                      ) : null}
                     </span>
                     <div className={styles.stepActions}>
                       <button
                         type="button"
                         className={styles.iconBtn}
                         onClick={() => onMove(step.uid, -1)}
-                        disabled={index === 0}
+                        disabled={readOnly || index === 0}
                         aria-label={`Move ${name} up one step`}
                         title="Move up"
                       >
@@ -243,7 +276,7 @@ export default function ChainEditor({
                         type="button"
                         className={styles.iconBtn}
                         onClick={() => onMove(step.uid, 1)}
-                        disabled={index === steps.length - 1}
+                        disabled={readOnly || index === steps.length - 1}
                         aria-label={`Move ${name} down one step`}
                         title="Move down"
                       >
@@ -254,7 +287,7 @@ export default function ChainEditor({
                         className={styles.iconBtn}
                         data-danger="true"
                         onClick={() => onRemove(step.uid)}
-                        disabled={steps.length === 1}
+                        disabled={readOnly || steps.length === 1}
                         aria-label={`Remove ${name} from the chain`}
                         title="Remove step"
                       >
@@ -264,21 +297,20 @@ export default function ChainEditor({
                   </div>
 
                   <div className={styles.stepBody}>
-                    <label className={styles.stepField} htmlFor={`model-${step.uid}`}>
-                      <span className={styles.fieldLabel}>Model, step {index + 1}</span>
-                      <select
+                    <div className={styles.stepField}>
+                      <span className={styles.fieldLabel} id={`model-label-${step.uid}`}>
+                        Model, step {index + 1}
+                      </span>
+                      <SelectMenu
                         id={`model-${step.uid}`}
-                        className="select"
+                        ariaLabelledBy={`model-label-${step.uid}`}
+                        options={modelOptions}
                         value={step.modelId}
-                        onChange={(event) => onModelChange(step.uid, event.currentTarget.value)}
-                      >
-                        {models.map((option) => (
-                          <option key={option.id} value={option.id}>
-                            {option.name} ({option.id})
-                          </option>
-                        ))}
-                      </select>
-                    </label>
+                        disabled={readOnly}
+                        onChange={(nextId) => onModelChange(step.uid, nextId)}
+                        minMenuWidth={340}
+                      />
+                    </div>
 
                     <div className={styles.stepMeta}>
                       <span className={styles.rate}>
@@ -291,30 +323,36 @@ export default function ChainEditor({
               </Fragment>
             );
           })}
-          <li className={styles.addRow}>
-            <button
-              type="button"
-              className={styles.addBtn}
-              onClick={onAdd}
-              disabled={!canAdd}
-              title={canAdd ? undefined : "Every available model is already in this chain."}
-            >
-              <svg
-                width="14"
-                height="14"
-                viewBox="0 0 16 16"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.6"
-                strokeLinecap="round"
-                aria-hidden="true"
-              >
-                <path d="M8 3v10M3 8h10" />
-              </svg>
-              Add fallback model
-            </button>
-          </li>
         </ol>
+        <div className={styles.addRow}>
+          <button
+            type="button"
+            className={styles.addBtn}
+            onClick={onAdd}
+            disabled={!canAdd}
+            title={
+              readOnly
+                ? "System combos are read-only for standard users."
+                : canAdd
+                  ? undefined
+                  : "Every available model is already in this chain."
+            }
+          >
+            <svg
+              width="14"
+              height="14"
+              viewBox="0 0 16 16"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.6"
+              strokeLinecap="round"
+              aria-hidden="true"
+            >
+              <path d="M8 3v10M3 8h10" />
+            </svg>
+            Add fallback model
+          </button>
+        </div>
       </div>
 
       <div className={styles.editorFooter}>

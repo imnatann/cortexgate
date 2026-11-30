@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import Link from "next/link";
 import { SiteHeader } from "@/components/site/SiteHeader";
 import { SiteFooter } from "@/components/site/SiteFooter";
+import CookieSettingsButton from "@/components/site/CookieSettingsButton";
 import styles from "../legal.module.css";
 
 export const metadata = seo.pageMetadata({
@@ -75,7 +76,7 @@ const CLAUSES: Clause[] = [
         </ul>
         <p>
           The console keeps one preference in your browser: the theme you selected, stored under{" "}
-          <code className={styles.code}>cg-theme</code>. It never leaves your device.
+          <code className={styles.code}>cortexgate_theme</code>. It never leaves your device.
         </p>
       </>
     ),
@@ -194,6 +195,60 @@ const CLAUSES: Clause[] = [
         <p>
           No system is perfectly secure. If a breach affects your account data, we notify you
           without undue delay and describe what was exposed.
+        </p>
+      </>
+    ),
+  },
+  {
+    id: "cookies",
+    title: "Cookies and local storage",
+    body: (
+      <>
+        <p>
+          CortexGate uses first-party cookies only. There are no third-party advertising networks,
+          cross-site pixels, or analytics brokers on any marketing or console route.
+        </p>
+        <div className={styles.tableWrap}>
+          <table className={styles.table}>
+            <thead>
+              <tr>
+                <th>Cookie name</th>
+                <th>Category</th>
+                <th>Purpose &amp; lifetime</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><code>cg_session</code></td>
+                <td>Essential (HTTP-only)</td>
+                <td>Signed operator authentication token for console routes (7 days)</td>
+              </tr>
+              <tr>
+                <td><code>cg_consent</code></td>
+                <td>Essential</td>
+                <td>Stores your cookie preference decision (1 year)</td>
+              </tr>
+              <tr>
+                <td><code>cortexgate_theme</code></td>
+                <td>Preference</td>
+                <td>Remembers your chosen UI theme across page loads (1 year)</td>
+              </tr>
+              <tr>
+                <td><code>cg_sidebar</code></td>
+                <td>Preference</td>
+                <td>Remembers console navigation rail expand or collapse state (1 year)</td>
+              </tr>
+              <tr>
+                <td><code>cg_range</code></td>
+                <td>Preference</td>
+                <td>Remembers default console chart timeframe such as 24h, 7d, or 30d (1 year)</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p>
+          You can update your preference anytime:{" "}
+          <CookieSettingsButton label="Open cookie preferences" />.
         </p>
       </>
     ),

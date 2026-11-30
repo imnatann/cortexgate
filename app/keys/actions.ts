@@ -1,7 +1,8 @@
 "use server";
 
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
+import { invalidateConsoleCache } from "@/lib/db/queries";
 import { requireSession } from "@/lib/auth-guard";
 import { displayPrefix, hashKey, newKeySecret } from "@/lib/db/keys";
 import { getDb } from "@/lib/db/queries";
@@ -13,8 +14,16 @@ function db() {
   return client;
 }
 
+function safeRevalidate(path: string): void {
+  try {
+    revalidatePath(path);
+  } catch {
+    /* ignore outside Next.js runtime */
+  }
+}
+
 export async function createKey(_previous: string | null, formData: FormData): Promise<string> {
-  await requireSession();
+  const session = await requireSession();
   const name = String(formData.get("name") ?? "").trim();
   const routes = formData
     .getAll("allowedRoutes")
@@ -26,6 +35,7 @@ export async function createKey(_previous: string | null, formData: FormData): P
     .insert(apiKeys)
     .values({
       id: `key_${crypto.randomUUID().replace(/-/g, "").slice(0, 12)}`,
+      userId: session.userId,
       name: name || "Untitled key",
       prefix: displayPrefix(secret),
       keyHash: hashKey(secret),
@@ -37,13 +47,23 @@ export async function createKey(_previous: string | null, formData: FormData): P
       createdAt: new Date().toISOString().slice(0, 10),
     });
 
-  revalidatePath("/keys");
+  invalidateConsoleCache();
+  safeRevalidate("/keys");
+  safeRevalidate("/admin");
   return secret;
 }
 
 export async function revokeKey(formData: FormData): Promise<void> {
-  await requireSession();
-  const id = String(formData.get("id") ?? "");
-  if (id) await db().delete(apiKeys).where(eq(apiKeys.id, id));
-  revalidatePath("/keys");
+  const session = await requireSession();
+  const id = String(formData.get("id") ?? "").trim();
+  if (id) {
+    const scope =
+      session.role === "admin"
+        ? eq(apiKeys.id, id)
+        : and(eq(apiKeys.id, id), eq(apiKeys.userId, session.userId));
+    await db().delete(apiKeys).where(scope);
+  }
+  invalidateConsoleCache();
+  safeRevalidate("/keys");
+  safeRevalidate("/admin");
 }

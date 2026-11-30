@@ -121,13 +121,6 @@
   .kpiStrip {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .kpiCell:nth-child(3) {
-    border-left: 0;
-    border-top: 1px solid var(--border);
-  }
-  .kpiCell:nth-child(4) {
-    border-top: 1px solid var(--border);
-  }
 }
 
 @media (max-width: 520px) {
@@ -135,13 +128,46 @@
     grid-template-columns: minmax(0, 1fr);
   }
   .kpiCell {
-    border-left: 0;
+    padding: 16px 18px;
   }
-  .kpiCell + .kpiCell {
-    border-top: 1px solid var(--border);
+}
+
+/* Aurora Paper Publisher KPI Grid Override */
+.kpiStrip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+  margin-bottom: 20px;
+  border: 0;
+  background: transparent;
+}
+
+.kpiCell {
+  padding: 20px;
+  border: 1px dashed var(--border-dashed);
+  border-radius: var(--radius-card);
+  background: var(--bg-surface);
+  box-shadow: var(--shadow-card);
+}
+
+.kpiCell + .kpiCell {
+  border-left: 1px dashed var(--border-dashed);
+}
+
+.kpiHero {
+  border: 1px solid var(--border);
+  background: var(--silk-aurora-bg);
+}
+
+@media (max-width: 900px) {
+  .kpiStrip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .kpiCell {
-    padding: 14px 16px;
+}
+
+@media (max-width: 520px) {
+  .kpiStrip {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
@@ -151,8 +177,10 @@
   display: grid;
   grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
   margin-bottom: 20px;
-  border: 1px solid var(--border);
+  border: 1px dashed var(--border-dashed);
+  border-radius: var(--radius-card);
   background: var(--surface);
+  box-shadow: var(--shadow-card);
   overflow: hidden;
 }
 
@@ -344,9 +372,10 @@
   display: grid;
   grid-auto-flow: column;
   grid-auto-columns: minmax(0, 1fr);
-  gap: 2px;
-  padding: 2px;
+  gap: 4px;
+  padding: 4px;
   border: 1px solid var(--border);
+  border-radius: var(--radius-inner);
   background: var(--surface-sunken);
 }
 
@@ -357,6 +386,7 @@
   justify-content: center;
   min-height: 34px;
   padding: 0 8px;
+  border-radius: var(--radius-control);
   cursor: pointer;
   transition:
     background-color var(--dur-1) var(--ease),
@@ -438,8 +468,10 @@
   gap: 14px;
   min-width: 0;
   padding: 20px;
-  border: 1px solid var(--border);
+  border: 1px dashed var(--border-dashed);
+  border-radius: var(--radius-card);
   background: var(--surface);
+  box-shadow: var(--shadow-card);
 }
 
 .nodeHead {
@@ -528,10 +560,11 @@
 }
 
 .regionTag {
-  padding: 0 5px;
+  padding: 1px 6px;
   border: 1px solid var(--border);
+  border-radius: var(--radius-tag);
   background: var(--surface-sunken);
-  font-size: 12px;
+  font-size: 11px;
   line-height: 1.5;
   color: var(--fg-secondary);
   white-space: nowrap;
@@ -570,14 +603,16 @@
   display: block;
   flex: 0 0 64px;
   width: 64px;
-  height: 4px;
-  background: var(--border);
+  height: 5px;
+  border-radius: var(--radius-pill);
+  background: var(--border-subtle);
   overflow: hidden;
 }
 
 .healthFill {
   display: block;
   height: 100%;
+  border-radius: var(--radius-pill);
   background: var(--success-fg);
 }
 
@@ -606,9 +641,10 @@
 .switchTrack {
   position: relative;
   display: block;
-  width: 30px;
-  height: 16px;
+  width: 32px;
+  height: 18px;
   border: 1px solid var(--border-strong);
+  border-radius: var(--radius-pill);
   background: var(--surface-sunken);
   transition:
     background-color var(--dur-1) var(--ease),
@@ -620,8 +656,9 @@
   position: absolute;
   top: 2px;
   left: 2px;
-  width: 10px;
-  height: 10px;
+  width: 12px;
+  height: 12px;
+  border-radius: var(--radius-pill);
   background: var(--fg-muted);
   transition:
     transform var(--dur-1) var(--ease),
@@ -629,12 +666,12 @@
 }
 
 .switch[data-active="true"] .switchTrack {
-  background: var(--accent);
-  border-color: var(--accent);
+  background: var(--status-info-ink);
+  border-color: var(--status-info-ink);
 }
 
 .switch[data-active="true"] .switchTrack::after {
-  background: var(--accent-fg);
+  background: #FFFFFF;
   transform: translateX(14px);
 }
 

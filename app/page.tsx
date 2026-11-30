@@ -1,18 +1,14 @@
 import Link from "next/link";
 import * as seo from "@/lib/seo";
-import { HeroStage } from "@/components/hero/HeroStage";
 import { SiteHeader } from "@/components/site/SiteHeader";
 import { SiteFooter } from "@/components/site/SiteFooter";
-import PlaygroundConsole from "@/components/landing/PlaygroundConsole";
-import RoutingDiagram from "@/components/landing/RoutingDiagram";
-import CodeCard from "@/components/landing/CodeCard";
+import { WarpFooterBanner } from "@/components/site/WarpFooterBanner";
+import { Logo } from "@/components/brand/Logo";
+import ProviderIcon from "@/components/brand/ProviderIcon";
+import SilkCanvas from "@/components/ui/SilkCanvas";
 import RateEstimator from "@/components/landing/RateEstimator";
 import Orderbook from "@/components/landing/Orderbook";
-import EdgeLedger from "@/components/landing/EdgeLedger";
-import PolicyToggles from "@/components/landing/PolicyToggles";
-import TopUpEstimator from "@/components/landing/TopUpEstimator";
 import FaqAccordion from "@/components/landing/FaqAccordion";
-import WarpButton from "@/components/landing/WarpButton";
 import {
   catalogModelCount,
   faqs,
@@ -44,13 +40,13 @@ const faqJsonLd = {
 };
 
 export default async function Home() {
-  const { combos, models, pops, providers, traces, policyRows } = await getConsoleData();
-  const modelById = Object.fromEntries(models.map((model) => [model.id, model]));
+  const { combos, models, pops, providers } = await getConsoleData();
   const maxDiscount = models.length
     ? Math.max(...models.map((model) => model.discount))
-    : 0;
+    : 91;
   const edgePop = pops.find((pop) => pop.code === "SGP-01") ?? pops[0];
-  const edgeBadge = { pop: edgePop?.code ?? "", ms: edgePop?.p99Ms ?? 0 };
+  const edgeMs = edgePop?.p99Ms ?? statusHeadline.globalP99Ms;
+  const heroCombos = combos.slice(0, 3);
 
   return (
     <>
@@ -61,200 +57,214 @@ export default async function Home() {
       <SiteHeader active="/" />
 
       <main id="main">
-        <HeroStage>
-          <div className="lp-hero">
-            <p className="lp-hero-kicker">
-              <span>Pooled inference marketplace</span>
-              <span className="lp-hero-sep" aria-hidden="true" />
-              <span>No subscriptions</span>
-              <span className="lp-hero-sep" aria-hidden="true" />
-              <span>Pay as you go</span>
-            </p>
+        {/* Hero Atmosphere with Silk Contour Waves & Fiber-Optic Routing */}
+        <section className="hero-atmosphere lp-hero-section" aria-label="CortexGate gateway overview">
+          <SilkCanvas />
+          <div className="lp-hero-inner">
+            <div className="lp-hero-pill">
+              <span className="lp-hero-pill-dot" aria-hidden="true" />
+              <span>Pooled Inference Marketplace · No Subscriptions · Pay As You Go</span>
+            </div>
 
-            <h1 className="h1 lp-hero-title">One gateway. Every frontier model.</h1>
+            <h1 className="lp-hero-headline">
+              One gateway.
+              <br />
+              <span className="text-luminous-blue">Every frontier model.</span>
+            </h1>
 
-            <p className="lp-hero-sub">
+            <p className="lp-hero-subcopy">
               Pool verified publisher capacity behind one OpenAI, Anthropic and Responses-compatible
-              endpoint. Top up in USDC or card, pay only for tokens, and route through server-side
-              combos at pool rates up to {pct(maxDiscount, 0)} below list.
+              endpoint. Top up in USDC, QRIS, or card and route through server-side combos up to{" "}
+              {pct(maxDiscount, 0)} below list.
             </p>
 
-            <div className="lp-hero-actions">
-              <Link href="/auth" className="btn btn-solid">
-                Claim {usd(starterGrantUsd, 0)} free credit
-                <span aria-hidden="true">→</span>
-              </Link>
-              <Link href="/playground" className="btn btn-outline">
-                Live playground
-              </Link>
-              <WarpButton />
-            </div>
-
-            <ul className="lp-hero-metrics" aria-label="Gateway metrics">
-              <li>
-                <span className="lp-hero-metric-value">{usd(monthlyPlanUsd, 0)}</span>
-                <span className="lp-hero-metric-label">Monthly plan</span>
-              </li>
-              <li>
-                <span className="lp-hero-metric-value">{catalogModelCount}</span>
-                <span className="lp-hero-metric-label">Models routable</span>
-              </li>
-              <li>
-                <span className="lp-hero-metric-value">-{pct(maxDiscount, 0)}</span>
-                <span className="lp-hero-metric-label">Max pool discount</span>
-              </li>
-              <li>
-                <span className="lp-hero-metric-value">
-                  {ms(statusHeadline.globalP99Ms)}
+            <div className="lp-hero-ctas">
+              <Link href="/auth" className="lp-split-cta">
+                <span className="lp-split-cta-arrow" aria-hidden="true">
+                  →
                 </span>
-                <span className="lp-hero-metric-label">P99 edge overhead</span>
-              </li>
-            </ul>
-          </div>
-        </HeroStage>
-
-        <section className="lp-band" aria-label="Model families available through the pool">
-          <div className="container">
-            <span className="lp-band-note">
-              Pooled inference liquidity across frontier model families. OpenAI, Anthropic and
-              Responses compatible.
-            </span>
-            <div className="lp-band-row">
-              {providers.map((provider) => (
-                <span className="lp-band-item" key={provider.id}>
-                  {provider.name}
+                <span className="lp-split-cta-label">
+                  Claim {usd(starterGrantUsd, 0)} free credit
                 </span>
-              ))}
-            </div>
-          </div>
-        </section>
-
-        <PlaygroundConsole combos={combos} models={models} edgeBadge={edgeBadge} />
-
-        <section className="section lp-bento-section" aria-labelledby="architecture-title">
-          <div className="container">
-            <div className="lp-bento-head">
-              <div>
-                <span className="eyebrow">Institutional inference architecture</span>
-                <h2 className="h2" id="architecture-title">
-                  Zero downtime, lowest latency, and instant model liquidity.
-                </h2>
-              </div>
-              <p className="lp-bento-lede">
-                Every request crosses the same path: an anycast edge hop, a route decision, a pool
-                node, and a metered settlement. The controls below run that path in your browser;{" "}
-                <Link href="/dashboard">open the gateway overview</Link> to read the same figures
-                per combo, or read <Link href="/about">who runs CortexGate</Link>.
-              </p>
-            </div>
-
-            <div className="lp-bento-grid">
-              <RoutingDiagram combos={combos} modelById={modelById} edgeBadge={edgeBadge} />
-              <CodeCard />
-              <RateEstimator models={models} />
-              <Orderbook models={models} />
-              <EdgeLedger pops={pops} traces={traces} edgeBadge={edgeBadge} />
-              <PolicyToggles policies={policyRows} />
-            </div>
-          </div>
-        </section>
-
-        <section className="section lp-credits" id="credits" aria-labelledby="credits-title">
-          <div className="container">
-            <div className="section-head">
-              <div>
-                <span className="eyebrow">No subscriptions, pure pay-as-you-go</span>
-                <h2 className="h2" id="credits-title">
-                  Zero monthly fees. Top up credits and pay strictly per token.
-                </h2>
-              </div>
-              <Link href="/publisher" className="btn btn-outline">
-                Publish capacity and earn
+              </Link>
+              <Link href="/combos" className="lp-hero-btn-sec">
+                Routing Studio
+              </Link>
+              <Link href="/playground" className="lp-hero-btn-tert">
+                Live Playground
               </Link>
             </div>
 
-            <div className="lp-credits-grid">
-              <TopUpEstimator modelById={modelById} />
+            {/* Fiber-Optic Smart Routing Diagram */}
+            <div className="lp-fiber-wrap">
+              <svg
+                className="lp-fiber-svg"
+                viewBox="0 0 1000 220"
+                preserveAspectRatio="none"
+                aria-hidden="true"
+              >
+                <path
+                  d="M 190 55 C 325 55, 380 110, 472 110"
+                  fill="none"
+                  stroke="#FDE68A"
+                  strokeWidth="1.5"
+                  opacity="0.8"
+                />
+                <path
+                  d="M 190 55 C 325 55, 380 110, 472 110"
+                  fill="none"
+                  stroke="#FFFBEB"
+                  strokeWidth="2.2"
+                  className="fiber-comet"
+                />
+                <path
+                  d="M 185 110 C 315 110, 385 110, 472 110"
+                  fill="none"
+                  stroke="#FFFFFF"
+                  strokeWidth="1.5"
+                  opacity="0.8"
+                />
+                <path
+                  d="M 185 110 C 315 110, 385 110, 472 110"
+                  fill="none"
+                  stroke="#FFFFFF"
+                  strokeWidth="2.2"
+                  className="fiber-comet fiber-d1"
+                />
+                <path
+                  d="M 190 165 C 325 165, 380 110, 472 110"
+                  fill="none"
+                  stroke="#93C5FD"
+                  strokeWidth="1.5"
+                  opacity="0.8"
+                />
+                <path
+                  d="M 190 165 C 325 165, 380 110, 472 110"
+                  fill="none"
+                  stroke="#BAE6FD"
+                  strokeWidth="2.2"
+                  className="fiber-comet fiber-d2"
+                />
+                <path
+                  d="M 528 110 C 625 110, 675 55, 792 55"
+                  fill="none"
+                  stroke="#FDBA74"
+                  strokeWidth="1.5"
+                  opacity="0.82"
+                />
+                <path
+                  d="M 528 110 C 625 110, 675 55, 792 55"
+                  fill="none"
+                  stroke="#FEF08A"
+                  strokeWidth="2.2"
+                  className="fiber-comet fiber-d3"
+                />
+                <path
+                  d="M 528 110 C 625 110, 675 110, 792 110"
+                  fill="none"
+                  stroke="#F472B6"
+                  strokeWidth="1.5"
+                  opacity="0.82"
+                />
+                <path
+                  d="M 528 110 C 625 110, 675 110, 792 110"
+                  fill="none"
+                  stroke="#FFFFFF"
+                  strokeWidth="2.2"
+                  className="fiber-comet fiber-d4"
+                />
+                <path
+                  d="M 528 110 C 625 110, 675 165, 792 165"
+                  fill="none"
+                  stroke="#93C5FD"
+                  strokeWidth="1.5"
+                  opacity="0.82"
+                />
+                <path
+                  d="M 528 110 C 625 110, 675 165, 792 165"
+                  fill="none"
+                  stroke="#E0F2FE"
+                  strokeWidth="2.2"
+                  className="fiber-comet fiber-d5"
+                />
+              </svg>
 
-              <div className="lp-combos">
-                <div className="lp-combos-head">
-                  <span className="eyebrow">Custom consumer combos</span>
-                  <span className="lp-combos-note">
-                    {combos.length} published routes, each with an ordered fallback chain.
-                  </span>
+              <div className="lp-fiber-grid">
+                <div className="lp-fiber-left">
+                  <div className="hero-glass-card lp-fiber-prov">
+                    <ProviderIcon provider="Anthropic" size={16} />
+                    <span>Anthropic</span>
+                  </div>
+                  <div className="hero-glass-card lp-fiber-prov">
+                    <ProviderIcon provider="OpenAI" size={16} />
+                    <span>OpenAI</span>
+                  </div>
+                  <div className="hero-glass-card lp-fiber-prov">
+                    <ProviderIcon provider="Gemini" size={16} />
+                    <span>Gemini</span>
+                  </div>
                 </div>
 
-                <div className="lp-combo-list">
-                  {combos.map((combo) => (
-                    <Link key={combo.id} href="/combos" className="lp-combo">
-                      <span className="lp-combo-top">
-                        <span className="lp-combo-slug">{combo.slug}</span>
-                        <span className="badge lp-discount">-{pct(combo.avgDiscountPct)} avg</span>
-                      </span>
-                      <span className="lp-combo-name">{combo.name}</span>
-                      <span className="lp-combo-chain">
-                        {combo.steps.map((step) => (
-                          <span className="lp-combo-step" key={step.modelId}>
-                            <span className="lp-combo-role">{step.role}</span>
-                            <span>{modelById[step.modelId]?.name ?? step.modelId}</span>
-                          </span>
-                        ))}
-                      </span>
-                      <span className="lp-combo-meta">
-                        <span>{pct(combo.cacheHitPct)} cache hit</span>
-                        <span>{ms(combo.avgTtftMs)} average TTFT</span>
-                      </span>
+                <div className="lp-fiber-center">
+                  <div className="lp-fiber-hub">
+                    <Logo size={32} />
+                  </div>
+                  <span className="lp-fiber-hub-label">● Anycast Edge · {ms(edgeMs)} P99</span>
+                </div>
+
+                <div className="lp-fiber-right">
+                  {heroCombos.map((combo) => (
+                    <Link key={combo.id} href="/combos" className="hero-glass-card lp-fiber-combo">
+                      <span>{combo.name}</span>
+                      <span className="lp-fiber-disc">-{pct(combo.avgDiscountPct, 1)}</span>
                     </Link>
                   ))}
                 </div>
-
-                <Link href="/combos" className="btn btn-outline lp-combos-cta">
-                  Create your first combo
-                </Link>
               </div>
             </div>
+
+            <div className="lp-hero-bar" role="region" aria-label="Gateway summary metrics">
+              <div className="lp-hero-stat">
+                <p className="lp-hero-stat-val">{usd(monthlyPlanUsd, 0)}</p>
+                <p className="lp-hero-stat-lbl">Monthly Plan</p>
+              </div>
+              <div className="lp-hero-stat">
+                <p className="lp-hero-stat-val">{catalogModelCount}</p>
+                <p className="lp-hero-stat-lbl">Models Routable</p>
+              </div>
+              <div className="lp-hero-stat">
+                <p className="lp-hero-stat-val">-{pct(maxDiscount, 0)}</p>
+                <p className="lp-hero-stat-lbl">Max Pool Discount</p>
+              </div>
+              <div className="lp-hero-stat">
+                <p className="lp-hero-stat-val">{ms(statusHeadline.globalP99Ms)}</p>
+                <p className="lp-hero-stat-lbl">P99 Edge Overhead</p>
+              </div>
+            </div>
+
+            <p className="lp-hero-marquee">
+              {providers.map((provider) => provider.name).join(" · ")}
+            </p>
           </div>
         </section>
 
-        <section className="section lp-faq-section" id="faq" aria-labelledby="faq-title">
-          <div className="container">
-            <div className="lp-faq-layout">
-              <div className="lp-faq-intro">
-                <span className="eyebrow">Technical FAQ</span>
-                <h2 className="h2" id="faq-title">
-                  Billing, cache, retention and payouts, answered.
-                </h2>
-                <p className="lede">
-                  The questions that decide whether a gateway can carry production traffic. Each
-                  answer is the policy the edge proxy enforces per request.
-                </p>
-                <Link href="/docs" className="btn btn-outline">
-                  Read the API docs
-                </Link>
-              </div>
-
-              <FaqAccordion />
-            </div>
-
-            <div className="lp-cta">
-              <div>
-                <span className="eyebrow">Open an account</span>
-                <h2 className="h2 lp-cta-title">
-                  Zero subscriptions. Top up {usd(5, 0)} in USDC or card and route across{" "}
-                  {catalogModelCount} frontier models.
-                </h2>
-              </div>
-              <div className="lp-cta-actions">
-                <Link href="/auth" className="btn btn-solid">
-                  Claim {usd(starterGrantUsd, 0)} free credit
-                </Link>
-                <Link href="/docs" className="btn btn-outline">
-                  View API docs
-                </Link>
-              </div>
-            </div>
-          </div>
+        {/* Home Arbitrage Estimator + Live Orderbook Preview */}
+        <section className="lp-two-col" aria-label="Marketplace arbitrage and live orderbook">
+          <RateEstimator models={models} />
+          <Orderbook models={models} />
         </section>
+
+        {/* Home Technical FAQ */}
+        <section className="lp-faq-wrap" id="faq" aria-labelledby="faq-title">
+          <p className="lp-faq-eyebrow">TECHNICAL FAQ</p>
+          <h2 className="lp-faq-title" id="faq-title">
+            Billing, cache, retention &amp; payouts, answered.
+          </h2>
+          <FaqAccordion />
+        </section>
+
+        {/* 620-Beam 3D Hyperdrive Warp Tunnel */}
+        <WarpFooterBanner />
       </main>
 
       <SiteFooter />

@@ -118,6 +118,7 @@
   min-width: 152px;
   padding: 7px 9px;
   border: 1px solid var(--border-default);
+  border-radius: var(--radius-inner);
   background: var(--bg-elevated);
   color: var(--ink-primary);
   font-family: var(--font-mono), ui-monospace, monospace;

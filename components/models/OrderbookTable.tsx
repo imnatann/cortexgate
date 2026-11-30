@@ -1,5 +1,8 @@
 "use client";
 
+import Pagination, { paginateItems } from "@/components/ui/Pagination";
+import SelectMenu from "@/components/ui/SelectMenu";
+
 import Link from "next/link";
 import { useMemo, useRef, useState, type KeyboardEvent } from "react";
 import CopyButton from "@/components/ui/CopyButton";
@@ -93,13 +96,23 @@ export default function OrderbookTable({ models }: { models: Model[] }) {
     return sorted;
   }, [activeFilter, models, sort, tokens]);
 
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
   const selectedModel = modelById[selectedId] ?? models[0];
   const maxNodes = Math.max(...models.map((model) => model.nodes));
   const filtersActive = query.trim().length > 0 || filter !== "all";
+  const filterSig = `${query}|${filter}|${visible.length}|${visible[0]?.id ?? ""}`;
+  const [lastFilterSig, setLastFilterSig] = useState(filterSig);
+  if (lastFilterSig !== filterSig) {
+    setLastFilterSig(filterSig);
+    setPage(1);
+  }
+  const paged = paginateItems(visible, page, pageSize);
 
   function resetFilters() {
     setQuery("");
     setFilter("all");
+    setPage(1);
   }
 
   function moveFocus(index: number, event: KeyboardEvent<HTMLButtonElement>) {
@@ -156,18 +169,20 @@ export default function OrderbookTable({ models }: { models: Model[] }) {
                 <label className={styles.sortLabel} htmlFor="model-sort">
                   Sort
                 </label>
-                <select
-                  className={classNames("select", styles.sortSelect)}
+                <SelectMenu
                   id="model-sort"
+                  ariaLabel="Sort models"
+                  size="sm"
+                  align="end"
+                  minMenuWidth={185}
+                  className={styles.sortSelect}
                   value={sort}
-                  onChange={(event) => setSort(event.target.value as SortId)}
-                >
-                  {SORTS.map((entry) => (
-                    <option key={entry.id} value={entry.id}>
-                      {entry.label}
-                    </option>
-                  ))}
-                </select>
+                  onChange={(val) => setSort(val as SortId)}
+                  options={SORTS.map((entry) => ({
+                    value: entry.id,
+                    label: entry.label,
+                  }))}
+                />
               </div>
               <div className={styles.priceToggle}>
                 <Toggle
@@ -248,7 +263,8 @@ export default function OrderbookTable({ models }: { models: Model[] }) {
                 </tr>
               </thead>
               <tbody>
-                {visible.map((model, index) => {
+                {paged.items.map((model, localIndex) => {
+                  const index = paged.startIndex + localIndex;
                   const selected = model.id === selectedModel.id;
                   const depth = Math.max(4, Math.round((model.nodes / maxNodes) * 100));
                   return (
@@ -338,6 +354,18 @@ export default function OrderbookTable({ models }: { models: Model[] }) {
             </table>
           </div>
         )}
+        <Pagination
+          page={paged.page}
+          pageSize={paged.pageSize}
+          totalItems={paged.totalItems}
+          onPageChange={setPage}
+          onPageSizeChange={(next) => {
+            setPageSize(next);
+            setPage(1);
+          }}
+          pageSizeOptions={[10, 15, 25]}
+          itemLabel="models"
+        />
       </section>
 
       <aside className={styles.inspectorCol} aria-label="Model inspector">

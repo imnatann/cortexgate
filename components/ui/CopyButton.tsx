@@ -1,5 +1,7 @@
 "use client";
 
+import { useToast } from "@/components/ui/ToastProvider";
+
 import { useEffect, useRef, useState } from "react";
 import { classNames } from "@/lib/format";
 
@@ -44,6 +46,7 @@ export default function CopyButton({
   variant = "outline",
   className,
 }: CopyButtonProps) {
+  const { pushToast } = useToast();
   const [status, setStatus] = useState<"idle" | "copied" | "failed">("idle");
   const timer = useRef<number | undefined>(undefined);
 
@@ -57,6 +60,7 @@ export default function CopyButton({
   async function handleClick() {
     const ok = await writeClipboard(value);
     setStatus(ok ? "copied" : "failed");
+    pushToast(ok ? `${label}: copied to clipboard` : "Copy failed. Copy manually.", ok ? "success" : "warn");
     window.clearTimeout(timer.current);
     timer.current = window.setTimeout(() => setStatus("idle"), 1600);
   }
@@ -72,6 +76,7 @@ export default function CopyButton({
   height: 28px;
   padding: 0 9px;
   border: 1px solid var(--border);
+  border-radius: var(--radius-control);
   background: var(--surface);
   color: var(--fg-secondary);
   font-family: var(--font-sans), system-ui, sans-serif;

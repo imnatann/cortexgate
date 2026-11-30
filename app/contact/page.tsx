@@ -1,87 +1,85 @@
-import * as seo from "@/lib/seo";
+import type { Metadata } from "next";
 import Link from "next/link";
-import { SiteHeader } from "@/components/site/SiteHeader";
+import { ContactForm } from "@/components/contact/ContactForm";
 import { SiteFooter } from "@/components/site/SiteFooter";
+import { SiteHeader } from "@/components/site/SiteHeader";
+import { SilkCanvas } from "@/components/ui/SilkCanvas";
 import styles from "./contact.module.css";
 
-export const metadata = seo.pageMetadata({
-  title: "Contact support, security and press",
+export const metadata: Metadata = {
+  title: "Contact · CortexGate",
   description:
-    "Reach CortexGate about billing, account access, security disclosure or press. Each topic has one address.",
-  path: "/contact",
-});
+    "Reach the CortexGate routing, enterprise capacity, publisher onboarding, or security desk.",
+};
 
-const CHANNELS = [
+const DESK_CHANNELS = [
   {
-    id: "support",
-    title: "Billing and account",
-    address: "support@cortexgate.ai",
-    body: "Include the account email, the request id from the response headers, and the ledger line you are querying. Access problems need the key prefix only, never the full key.",
+    eyebrow: "Enterprise & Volume",
+    title: "Dedicated Capacity & Custom SLAs",
+    desc: "Reserved TPS allocations, private interconnect links, and custom rate tables for high-volume inference teams.",
+    email: "enterprise@cortexgate.ai",
   },
   {
-    id: "security",
-    title: "Security disclosure",
-    address: "security@cortexgate.ai",
-    body: "Include the affected endpoint, the steps to reproduce, and the impact you observed. Read the disclosure policy before sending anything sensitive.",
+    eyebrow: "Publisher Desk",
+    title: "Supply Node Onboarding & Payouts",
+    desc: "Bind verified seats, connect regional liquidity pools, and configure automated 65% USDC revenue settlement.",
+    email: "supply@cortexgate.ai",
   },
   {
-    id: "press",
-    title: "Press",
-    address: "press@cortexgate.ai",
-    body: "Include your outlet, your deadline, and the specific figure or claim you need confirmed. Figures in the console are illustrative, so cite the build, not the number.",
+    eyebrow: "Security & Trust",
+    title: "Zero-Retention Audits & Reports",
+    desc: "Coordinated disclosure, SOC 2 Type II packet requests, and edge RAM verification reports.",
+    email: "security@cortexgate.ai",
   },
-];
+] as const;
 
 export default function ContactPage() {
   return (
     <>
       <SiteHeader active="/contact" />
-
       <main id="main">
-        <div className="container">
-          <div className={styles.doc}>
-            <header className="section">
-              <div className="stack">
-                <span className="eyebrow">Contact</span>
-                <h1 className="h1 lp-hero-title">Contact CortexGate</h1>
-                <p className="lede">
-                  Support, security disclosure and press each have one address. For anything
-                  about the pooled capacity itself, start with the docs and the status page
-                  before writing.
-                </p>
-              </div>
-            </header>
-
-            <p className={styles.note}>
-              There is no form on this page. Write to the address that matches your request and
-              include the account, request id or endpoint it concerns.
-            </p>
-
-            <div className={styles.channels}>
-              {CHANNELS.map((channel) => (
-                <section className={`card ${styles.channel}`} key={channel.id}>
-                  <h2 className="h3">{channel.title}</h2>
-                  <a className={styles.mail} href={`mailto:${channel.address}`}>
-                    {channel.address}
-                  </a>
-                  <p>{channel.body}</p>
-                  {channel.id === "security" && (
-                    <div className="row">
-                      <a href="/.well-known/security.txt" className="btn btn-outline">
-                        security.txt
-                      </a>
-                      <Link href="/status" className="btn btn-outline">
-                        Status
-                      </Link>
-                    </div>
-                  )}
-                </section>
-              ))}
+        <section className={`page-header-aura ${styles.hero}`}>
+          <SilkCanvas />
+          <div className="container">
+            <div className={styles.heroInner}>
+              <span className={styles.routeCrumb}>Route /Contact · Institutional Desk</span>
+              <h1 className={styles.heroTitle}>Talk to the CortexGate desk.</h1>
+              <p className={styles.heroLede}>
+                Need custom TPS limits, dedicated edge routing, publisher supply onboarding, or
+                compliance documentation? Reach the engineering desk directly.
+              </p>
             </div>
+          </div>
+        </section>
+
+        <div className={`container ${styles.bodySection}`}>
+          <div className={styles.layout}>
+            <section className={`cg-card ${styles.formCard}`} aria-labelledby="contact-form-title">
+              <div className={styles.formCardHead}>
+                <h2 id="contact-form-title">Direct inquiry</h2>
+                <Link href="/status" className="pill">
+                  <span className="status-dot" aria-hidden="true" />
+                  <span className="mono">Live edge status</span>
+                </Link>
+              </div>
+              <ContactForm />
+            </section>
+
+            <aside className={styles.channels} aria-label="Direct desk email addresses">
+              {DESK_CHANNELS.map((channel) => (
+                <div key={channel.email} className={`cg-card ${styles.channelCard}`}>
+                  <span className={styles.channelEyebrow}>{channel.eyebrow}</span>
+                  <h2 className={styles.channelTitle}>{channel.title}</h2>
+                  <p className={styles.channelDesc}>{channel.desc}</p>
+                  <a href={`mailto:${channel.email}`} className={styles.channelEmail}>
+                    {channel.email}
+                  </a>
+                </div>
+              ))}
+            </aside>
           </div>
         </div>
       </main>
-
       <SiteFooter />
     </>
   );

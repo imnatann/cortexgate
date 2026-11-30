@@ -79,10 +79,11 @@ export default function Tabs({
   height: 32px;
   padding: 0 12px;
   border: 0;
+  border-radius: var(--radius-control) var(--radius-control) 0 0;
   background: transparent;
   color: var(--fg-secondary);
   font-family: var(--font-sans), system-ui, sans-serif;
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 500;
   line-height: 1;
   letter-spacing: 0;

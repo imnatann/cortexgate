@@ -44,6 +44,7 @@
   min-height: 34px;
   padding: 0 10px 0 32px;
   border: 1px solid var(--border);
+  border-radius: var(--radius-control);
   background-color: var(--surface);
   color: var(--fg);
   font-family: var(--font-mono), ui-monospace, monospace;
@@ -97,8 +98,9 @@
   max-width: 100%;
   height: 34px;
   min-height: 34px;
-  padding: 0 24px 0 8px;
+  padding: 0 26px 0 10px;
   border: 1px solid var(--border);
+  border-radius: var(--radius-control);
   background-color: var(--surface);
   color: var(--fg);
   font-family: var(--font-sans), system-ui, sans-serif;
@@ -124,6 +126,7 @@
   min-height: 34px;
   padding: 0 12px;
   border: 1px solid var(--border-strong);
+  border-radius: var(--radius-control);
   background-color: var(--surface);
   color: var(--fg);
   font-family: var(--font-sans), system-ui, sans-serif;
@@ -160,53 +163,120 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 8px 12px;
+  gap: 10px 14px;
   min-width: 0;
-  padding-top: 8px;
+  padding-top: 10px;
   border-top: 1px solid var(--border);
 }
 
 .statusTabs {
-  display: flex;
+  display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 14px;
+  gap: 4px;
+  padding: 3px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-inner);
+  background: var(--surface-sunken);
   min-width: 0;
 }
 
 .statusTab {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  height: 32px;
-  padding: 0;
-  border: 0;
-  border-bottom: 2px solid transparent;
+  gap: 7px;
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
   background: transparent;
-  color: var(--fg-muted);
+  color: var(--fg-secondary);
   font-family: var(--font-sans), system-ui, sans-serif;
-  font-size: 12.5px;
+  font-size: 12px;
+  font-weight: 500;
   line-height: 1;
   white-space: nowrap;
   cursor: pointer;
   transition:
     color var(--dur-1) var(--ease),
-    border-color var(--dur-1) var(--ease);
+    background-color var(--dur-1) var(--ease),
+    border-color var(--dur-1) var(--ease),
+    box-shadow var(--dur-1) var(--ease);
 }
 
 .statusTab:hover {
   color: var(--fg);
+  background: color-mix(in srgb, var(--surface) 60%, transparent);
+}
+
+.statusDot {
+  width: 6px;
+  height: 6px;
+  border-radius: var(--radius-pill);
+  background: var(--fg-muted);
+  flex-shrink: 0;
+}
+
+.statusTab[data-tone="neutral"] .statusDot {
+  background: var(--accent-blue);
+}
+
+.statusTab[data-tone="ok"] .statusDot {
+  background: var(--status-ok-ink);
+}
+
+.statusTab[data-tone="info"] .statusDot {
+  background: var(--status-info-ink);
+}
+
+.statusTab[data-tone="warn"] .statusDot {
+  background: var(--status-warn-ink);
+}
+
+.statusTab[data-tone="err"] .statusDot {
+  background: var(--status-err-ink);
+}
+
+.statusLabel {
+  letter-spacing: -0.005em;
 }
 
 .statusTab[aria-pressed="true"] {
-  border-bottom-color: var(--accent);
+  border-color: var(--border-strong);
+  background: var(--surface);
   color: var(--fg);
+  font-weight: 600;
+  box-shadow: var(--shadow-card);
 }
 
-.statusTab[aria-pressed="true"] .statusCount {
-  border-color: var(--accent);
-  background: var(--accent-soft);
-  color: var(--fg);
+.statusTab[aria-pressed="true"][data-tone="neutral"] .statusCount {
+  border-color: var(--accent-border);
+  background: var(--accent-tint);
+  color: var(--accent-blue);
+}
+
+.statusTab[aria-pressed="true"][data-tone="ok"] .statusCount {
+  border-color: var(--status-ok-border);
+  background: var(--status-ok-bg);
+  color: var(--status-ok-ink);
+}
+
+.statusTab[aria-pressed="true"][data-tone="info"] .statusCount {
+  border-color: var(--status-info-border);
+  background: var(--status-info-bg);
+  color: var(--status-info-ink);
+}
+
+.statusTab[aria-pressed="true"][data-tone="warn"] .statusCount {
+  border-color: var(--status-warn-border);
+  background: var(--status-warn-bg);
+  color: var(--status-warn-ink);
+}
+
+.statusTab[aria-pressed="true"][data-tone="err"] .statusCount {
+  border-color: var(--status-err-border);
+  background: var(--status-err-bg);
+  color: var(--status-err-ink);
 }
 
 .statusTab:focus-visible {
@@ -215,34 +285,47 @@
 }
 
 .statusCount {
-  min-width: 18px;
-  padding: 1px 5px;
-  background: var(--surface-sunken);
+  min-width: 20px;
+  padding: 2px 6px;
+  border-radius: var(--radius-tag);
+  background: var(--surface);
   border: 1px solid var(--border);
-  color: var(--fg-secondary);
+  color: var(--fg-muted);
   font-family: var(--font-mono), ui-monospace, monospace;
-  font-size: 12px;
-  line-height: 1.4;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.25;
   text-align: center;
   font-variant-numeric: tabular-nums;
 }
 
 .filterMeta {
-  display: flex;
+  display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
+  margin-left: auto;
   min-width: 0;
 }
 
 .resultCount {
   margin: 0;
+  padding: 5px 10px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-control);
+  background: var(--surface-sunken);
   font-family: var(--font-mono), ui-monospace, monospace;
-  font-size: 12px;
-  line-height: 1.4;
-  letter-spacing: 0.03em;
+  font-size: 11.5px;
+  line-height: 1.3;
+  letter-spacing: 0.02em;
   color: var(--fg-muted);
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.resultCount strong {
+  color: var(--fg);
+  font-weight: 600;
 }
 
 .resetButton {
@@ -277,7 +360,7 @@
 
 .split {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(340px, 396px);
+  grid-template-columns: minmax(0, 1fr) minmax(300px, 344px);
   align-items: start;
   gap: 16px;
   min-width: 0;
@@ -287,8 +370,10 @@
 .inspectorCard {
   min-width: 0;
   overflow: hidden;
-  border: 1px solid var(--border);
+  border: 1px dashed var(--border-dashed);
+  border-radius: var(--radius-card);
   background-color: var(--surface);
+  box-shadow: var(--shadow-card);
 }
 
 .cardHead {
@@ -325,16 +410,18 @@
 }
 
 .traceTable {
-  min-width: 726px;
+  width: 100%;
+  min-width: 620px;
 }
 
 .traceTable thead th {
-  padding: 8px 9px;
+  padding: 8px 6px;
   background: var(--surface-sunken);
   font-family: var(--font-sans), system-ui, sans-serif;
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 500;
   letter-spacing: 0.05em;
+  white-space: nowrap;
 }
 
 .traceTable tbody tr {
@@ -344,9 +431,20 @@
 
 .traceTable tbody td {
   height: 44px;
-  padding: 0 9px;
-  font-size: 13px;
+  padding: 0 6px;
+  font-size: 12px;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.traceTable thead th:first-child,
+.traceTable tbody td:first-child {
+  padding-left: 12px;
+}
+
+.traceTable thead th:last-child,
+.traceTable tbody td:last-child {
+  padding-right: 12px;
 }
 
 .traceButton {
@@ -359,7 +457,7 @@
   background: transparent;
   color: var(--fg);
   font-family: var(--font-mono), ui-monospace, monospace;
-  font-size: 12.5px;
+  font-size: 12px;
   line-height: 1.4;
   letter-spacing: 0.01em;
   cursor: pointer;
@@ -392,21 +490,26 @@
 .modelCell {
   display: grid;
   gap: 1px;
+  max-width: 152px;
 }
 
 .modelRoute {
   font-family: var(--font-mono), ui-monospace, monospace;
-  font-size: 12px;
+  font-size: 11.5px;
   line-height: 1.35;
   color: var(--fg-muted);
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .modelName {
-  font-size: 13px;
+  font-size: 12.5px;
   line-height: 1.35;
   color: var(--fg);
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .empty {
@@ -525,6 +628,7 @@
   display: block;
   height: 6px;
   overflow: hidden;
+  border-radius: var(--radius-pill);
   background: var(--surface-sunken);
   border: 1px solid var(--border);
 }
@@ -532,7 +636,8 @@
 .bar {
   display: block;
   height: 100%;
-  background: var(--accent);
+  border-radius: var(--radius-pill);
+  background: var(--status-info-ink);
 }
 
 .barDashed {
@@ -748,4 +853,10 @@
   .exportButton {
     transition: none;
   }
+}
+
+.filters {
+  border: 1px dashed var(--border-dashed);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-card);
 }

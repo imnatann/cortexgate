@@ -1,0 +1,70 @@
+.region {
+  position: fixed;
+  top: 72px;
+  right: 20px;
+  z-index: 96;
+  display: grid;
+  gap: 8px;
+  width: min(360px, calc(100vw - 32px));
+  pointer-events: none;
+}
+
+@media (max-width: 600px) {
+  .region {
+    top: 66px;
+    left: 12px;
+    right: 12px;
+    width: auto;
+  }
+}
+
+.toast {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-inner);
+  background: var(--bg-elevated);
+  color: var(--fg);
+  font-size: 12.5px;
+  font-weight: 500;
+  box-shadow: var(--shadow-pop);
+  pointer-events: auto;
+}
+
+.dot {
+  width: 7px;
+  height: 7px;
+  border-radius: var(--radius-pill);
+  flex: 0 0 auto;
+  background: var(--accent-blue);
+}
+
+.toast[data-tone="success"] .dot {
+  background: var(--status-ok-ink);
+}
+
+.toast[data-tone="warn"] .dot {
+  background: var(--status-warn-ink);
+}
+
+.msg {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.closeBtn {
+  width: 22px;
+  height: 22px;
+  border-radius: var(--radius-control);
+  color: var(--fg-muted);
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.closeBtn:hover {
+  background: var(--surface-hover);
+  color: var(--fg);
+}

@@ -1,12 +1,32 @@
-import { and, eq, sql } from "drizzle-orm";
-import { apiKeys, gatewayProviderModels, traces } from "@/lib/db/schema";
-import type { getDb } from "@/lib/db/queries";
+import { eq, sql } from "drizzle-orm";
+import { upstreamBreakers } from "@/lib/circuit-breaker";
+import { apiKeys, traces } from "@/lib/db/schema";
+import { type getDb } from "@/lib/db/queries";
+import { logStructured, recordGatewayOutcome, recordLatency } from "@/lib/observability";
+import { enqueueJob } from "@/lib/queue";
 import { costMicros, type Price } from "./billing";
-import { acquire } from "./concurrency";
+import { acquireDistributed } from "./concurrency";
 import { chatChunk, readSse, SSE_DONE, sseFrame } from "./sse";
+import { scheduleGatewayDrain } from "./workers";
 import type { ChatRequest, ProviderAdapter, ProviderConfig, ProviderEvent } from "./types";
 
 type Db = NonNullable<ReturnType<typeof getDb>>;
+const DEFAULT_UPSTREAM_TIMEOUT_MS = Number(process.env.CORTEXGATE_UPSTREAM_TIMEOUT_MS ?? 30_000);
+
+export interface FailoverTarget {
+  provider: ProviderAdapter;
+  config: ProviderConfig;
+  upstreamModelId: string;
+  /** The fallback's own ceiling: it absorbs a primary outage, not the primary's slack. */
+  maxConcurrent: number;
+  model: BillingModel;
+  price: Price;
+  accountId?: string | null;
+  accountLabel?: string | null;
+  egressIpId?: string | null;
+  egressIpLabel?: string | null;
+  egressDispatcher?: unknown;
+}
 
 export interface UsageTotals {
   promptTokens: number;
@@ -24,10 +44,16 @@ export interface BillingModel {
 export interface GatewayInput {
   db: Db;
   key: { id: string };
+  userId?: string | null;
   /** The row the trace names; a failover replaces it with the fallback's. */
   model: BillingModel;
   /** gateway_providers.id, null when the request is simulated. */
   providerId: string | null;
+  accountId?: string | null;
+  accountLabel?: string | null;
+  egressIpId?: string | null;
+  egressIpLabel?: string | null;
+  egressDispatcher?: unknown;
   routeName: string;
   pop: string;
   provider: ProviderAdapter | null;
@@ -40,17 +66,15 @@ export interface GatewayInput {
   price: Price;
   /** Per-model serving flag; a disabled model refuses the request before any upstream call. */
   serving: boolean;
+  /** Pre-flight quota reservation committed atomically in settle(). */
+  reservedMicros?: number;
+  /** Speculative hedge deadline (ms) before aborting slow primary and falling over. */
+  hedgeMs?: number;
   /** Called exactly once when the request settles, whichever way it ends. */
-  onRelease: () => void;
-  failover?: {
-    provider: ProviderAdapter;
-    config: ProviderConfig;
-    upstreamModelId: string;
-    /** The fallback's own ceiling: it absorbs a primary outage, not the primary's slack. */
-    maxConcurrent: number;
-    model: BillingModel;
-    price: Price;
-  };
+  onRelease: () => void | Promise<void>;
+  failover?: FailoverTarget;
+  /** Ordered chain of all configured healthy fallbacks (positions 1..N). */
+  failoverChain?: FailoverTarget[];
 }
 
 const SIMULATED = [
@@ -84,50 +108,106 @@ async function* collect(
   request: ChatRequest,
   signal: AbortSignal,
   promptTokens: number,
+  hedgeMs?: number,
+  egressDispatcher?: unknown,
 ): AsyncGenerator<ProviderEvent> {
   if (!provider) {
     yield* simulatedEvents(promptTokens);
     return;
   }
 
+  if (!upstreamBreakers.canPass(provider.id)) {
+    yield {
+      type: "error",
+      status: 503,
+      kind: "circuit_open",
+      message: `${provider.label} circuit breaker is OPEN after repeated failures.`,
+    };
+    return;
+  }
+
   const { url, init } = provider.buildRequest(upstreamModelId, request, config);
+  const timeoutMs = Math.max(1_000, DEFAULT_UPSTREAM_TIMEOUT_MS);
+  const hedgeController = new AbortController();
+  let timedOutReason: string | null = null;
+  const hedgeTimer =
+    hedgeMs && hedgeMs > 0
+      ? setTimeout(() => {
+          timedOutReason = `hedged after ${hedgeMs}ms`;
+          hedgeController.abort();
+        }, hedgeMs)
+      : null;
+
+  const combinedSignal = AbortSignal.any([
+    signal,
+    AbortSignal.timeout(timeoutMs),
+    hedgeController.signal,
+  ]);
+  const startedAt = performance.now();
 
   let response: Response;
   try {
-    response = await fetch(url, { ...init, signal });
+    const fetchInit = {
+      ...init,
+      signal: combinedSignal,
+      ...(egressDispatcher ? { dispatcher: egressDispatcher } : {}),
+    } as RequestInit;
+    response = await fetch(url, fetchInit);
   } catch (error) {
+    if (hedgeTimer) clearTimeout(hedgeTimer);
+    if (signal.aborted) {
+      throw error;
+    }
+    const reason =
+      timedOutReason ??
+      (error instanceof Error && error.name === "TimeoutError"
+        ? `upstream timed out after ${timeoutMs}ms`
+        : error instanceof Error
+          ? error.message
+          : "network error");
+    upstreamBreakers.recordFailure(provider.id, reason);
     yield {
       type: "error",
       status: 502,
-      kind: "upstream_unreachable",
-      message: `${provider.label} could not be reached: ${error instanceof Error ? error.message : "network error"}.`,
+      kind: timedOutReason ? "hedge_timeout" : "upstream_unreachable",
+      message: `${provider.label} could not be reached: ${reason}.`,
     };
     return;
   }
 
   if (!response.ok) {
+    if (hedgeTimer) clearTimeout(hedgeTimer);
     // Surface the upstream's own message: a 401 from CodeBuddy means something different from a
     // 429 from Codex, and the caller needs to know which.
     const detail = await response.text().catch(() => "");
+    const message = `${provider.label} returned ${response.status}: ${detail.slice(0, 300) || response.statusText}`;
+    if (response.status >= 500) {
+      upstreamBreakers.recordFailure(provider.id, message);
+    }
     yield {
       type: "error",
       status: response.status,
       kind: "upstream_error",
-      message: `${provider.label} returned ${response.status}: ${detail.slice(0, 300) || response.statusText}`,
+      message,
     };
     return;
   }
 
   if (!response.body) {
+    if (hedgeTimer) clearTimeout(hedgeTimer);
+    upstreamBreakers.recordFailure(provider.id, "empty body");
     yield { type: "error", status: 502, kind: "upstream_error", message: `${provider.label} sent no body.` };
     return;
   }
 
   const contentType = response.headers.get("content-type") ?? "";
   if (!contentType.includes("text/event-stream")) {
+    if (hedgeTimer) clearTimeout(hedgeTimer);
+    recordLatency("upstream_ms", performance.now() - startedAt);
     // Some upstreams ignore `stream: true` and answer with a whole body.
     const body = await response.json().catch(() => null);
     if (body === null) {
+      upstreamBreakers.recordFailure(provider.id, "invalid JSON body");
       yield {
         type: "error",
         status: 502,
@@ -136,78 +216,143 @@ async function* collect(
       };
       return;
     }
+    upstreamBreakers.recordSuccess(provider.id);
     yield* provider.parseResponse(body);
     return;
   }
 
-  for await (const frame of readSse(response.body)) {
-    const { events, done } = provider.parseEvent(frame.data);
-    yield* events;
-    if (done) return;
+  let firstFrame = false;
+  try {
+    for await (const frame of readSse(response.body)) {
+      if (!firstFrame) {
+        firstFrame = true;
+        if (hedgeTimer) clearTimeout(hedgeTimer);
+        recordLatency("upstream_ms", performance.now() - startedAt);
+        upstreamBreakers.recordSuccess(provider.id);
+      }
+      const { events, done } = provider.parseEvent(frame.data);
+      yield* events;
+      if (done) return;
+    }
+    if (!firstFrame) {
+      upstreamBreakers.recordSuccess(provider.id);
+    }
+  } catch (error) {
+    if (signal.aborted) throw error;
+    const message = timedOutReason ?? (error instanceof Error ? error.message : "stream aborted");
+    upstreamBreakers.recordFailure(provider.id, message);
+    yield {
+      type: "error",
+      status: 502,
+      kind: timedOutReason ? "hedge_timeout" : "upstream_error",
+      message: `${provider.label} stream failed: ${message}`,
+    };
+  } finally {
+    if (hedgeTimer) clearTimeout(hedgeTimer);
   }
 }
 
 /**
- * Yields the primary's events, and on an upstream error swaps in the single configured fallback.
- * The fallback's model and price replace the billed ones only once it produces a real event, so a
- * fallback that fails too leaves the primary's error and charge in place.
+ * Yields the primary's events, and on an upstream error or hedge timeout walks every
+ * remaining healthy hop in the combo's ordered failover chain.
  */
 async function* serve(
   input: GatewayInput,
   promptTokens: number,
-  billed: { model: BillingModel; price: Price; providerId: string | null },
-  outcome: { failoverNote: string | null },
+  billed: {
+    model: BillingModel;
+    price: Price;
+    providerId: string | null;
+    accountId: string | null;
+    accountLabel: string | null;
+    egressIpId: string | null;
+    egressIpLabel: string | null;
+  },
+  outcome: { failoverNote: string | null; rateLimitedAccountIds: Set<string> },
+  effectiveSignal: AbortSignal,
 ): AsyncGenerator<ProviderEvent> {
-  const { request, signal } = input;
+  const { db, request } = input;
+  const chain =
+    input.failoverChain && input.failoverChain.length > 0
+      ? input.failoverChain
+      : input.failover
+        ? [input.failover]
+        : [];
   const primary = collect(
     input.provider,
     input.config,
     input.upstreamModelId,
     request,
-    signal,
+    effectiveSignal,
     promptTokens,
+    chain.length > 0 ? input.hedgeMs : undefined,
+    input.egressDispatcher,
   );
+
   for await (const event of primary) {
-    if (event.type !== "error" || !input.failover || signal.aborted) {
+    if (event.type === "error" && event.status === 429 && input.accountId) {
+      outcome.rateLimitedAccountIds.add(input.accountId);
+    }
+    if (event.type !== "error" || chain.length === 0 || effectiveSignal.aborted) {
       yield event;
       continue;
     }
-    const fallback = input.failover;
-    // A saturated fallback is skipped: the primary's error is the truthful answer, and the request
-    // must not become a second failure at an upstream already at its ceiling.
-    const releaseFallback = acquire(fallback.provider.id, fallback.maxConcurrent);
-    if (releaseFallback === null) {
+
+    // Only failover on transient upstream/circuit/timeout errors, not caller auth/400 rejections.
+    if (event.status >= 400 && event.status < 429 && event.status !== 408) {
       yield event;
       return;
     }
-    let failed = false;
-    try {
-      for await (const next of collect(
-        fallback.provider,
-        fallback.config,
-        fallback.upstreamModelId,
-        request,
-        signal,
-        promptTokens,
-      )) {
-        if (next.type === "error") {
-          failed = true;
-          break;
+
+    for (const fallback of chain) {
+      if (!upstreamBreakers.canPass(fallback.provider.id)) continue;
+      const releaseFallback = await acquireDistributed(
+        db,
+        fallback.provider.id,
+        fallback.maxConcurrent,
+      );
+      if (releaseFallback === null) continue;
+
+      let failed = false;
+      try {
+        for await (const next of collect(
+          fallback.provider,
+          fallback.config,
+          fallback.upstreamModelId,
+          request,
+          effectiveSignal,
+          promptTokens,
+          undefined,
+          fallback.egressDispatcher,
+        )) {
+          if (next.type === "error") {
+            if (next.status === 429 && fallback.accountId) {
+              outcome.rateLimitedAccountIds.add(fallback.accountId);
+            }
+            failed = true;
+            break;
+          }
+          billed.model = fallback.model;
+          billed.price = fallback.price;
+          billed.providerId = fallback.provider.id;
+          billed.accountId = fallback.accountId ?? null;
+          billed.accountLabel = fallback.accountLabel ?? null;
+          billed.egressIpId = fallback.egressIpId ?? null;
+          billed.egressIpLabel = fallback.egressIpLabel ?? null;
+          yield next;
         }
-        // The hop that answers is the hop that bills: model, price and earnings row all follow it.
-        billed.model = fallback.model;
-        billed.price = fallback.price;
-        billed.providerId = fallback.provider.id;
-        yield next;
+      } finally {
+        await releaseFallback();
       }
-    } finally {
-      releaseFallback();
+
+      if (!failed) {
+        outcome.failoverNote = `primary failed (${event.kind}): ${event.message.slice(0, 180)}`;
+        return;
+      }
     }
-    if (failed) {
-      yield event;
-      return;
-    }
-    outcome.failoverNote = `primary failed: ${event.message.slice(0, 200)}`;
+
+    // All fallbacks were saturated, open-circuit, or failed: return primary error cleanly.
+    yield event;
     return;
   }
 }
@@ -223,15 +368,26 @@ export async function respond(input: GatewayInput): Promise<Response> {
   const startedAt = Date.now();
   const promptTokens = estimateTokens(request.messages.map((message) => message.content).join("\n"));
 
+  const streamAbort = new AbortController();
+  const effectiveSignal = AbortSignal.any([input.signal, streamAbort.signal]);
+
   let released = false;
-  const release = () => {
+  const release = async () => {
     if (released) return;
     released = true;
-    input.onRelease();
+    await input.onRelease();
   };
 
-  // The hop that answers is the hop that bills: failover replaces model, price and provider row.
-  const billed = { model: input.model, price: input.price, providerId: input.providerId };
+  // The hop that answers is the hop that bills: failover replaces model, price, provider, and egress IP.
+  const billed = {
+    model: input.model,
+    price: input.price,
+    providerId: input.providerId,
+    accountId: input.accountId ?? null,
+    accountLabel: input.accountLabel ?? null,
+    egressIpId: input.egressIpId ?? null,
+    egressIpLabel: input.egressIpLabel ?? null,
+  };
 
   const headers = () => ({
     "x-cortexgate-trace-id": requestId,
@@ -242,7 +398,8 @@ export async function respond(input: GatewayInput): Promise<Response> {
 
   // A disabled model never reaches an upstream, so it leaves no trace: nothing was attempted.
   if (!input.serving) {
-    release();
+    await release();
+    recordGatewayOutcome({ status: 503 });
     return Response.json(
       {
         error: {
@@ -273,7 +430,10 @@ export async function respond(input: GatewayInput): Promise<Response> {
   // tokens already delivered must still be billed.
   let aborted = false;
   let settled = false;
-  const outcome: { failoverNote: string | null } = { failoverNote: null };
+  const outcome: { failoverNote: string | null; rateLimitedAccountIds: Set<string> } = {
+    failoverNote: null,
+    rateLimitedAccountIds: new Set<string>(),
+  };
 
   async function settle() {
     if (settled) return;
@@ -287,7 +447,8 @@ export async function respond(input: GatewayInput): Promise<Response> {
       // that produced the completion, not for the one that failed.
       const charge = failure ? 0 : costMicros(billed.price, tokensIn, tokensOut);
 
-      // The trace and the charge are one write: a served request must never be billed without a row.
+      // The trace and atomic quota finalize run in one short transaction; secondary
+      // provider rollups go through the transactional outbox queue (`background_jobs`).
       await db.transaction(async (tx) => {
         await tx.insert(traces).values({
           id: requestId,
@@ -304,6 +465,10 @@ export async function respond(input: GatewayInput): Promise<Response> {
           reasoningTokens: Math.max(0, Math.ceil(reasoning.length / 4)),
           askPct: billed.price.askPct,
           status: failure ? "BLOCKED" : outcome.failoverNote ? "FAILOVER" : "200 OK",
+          userId: input.userId ?? null,
+          egressIpId: billed.egressIpId ?? null,
+          egressIpLabel: billed.egressIpLabel ?? null,
+          accountLabel: billed.accountLabel ?? null,
           ...(failure
             ? { note: failure.message.slice(0, 200) }
             : outcome.failoverNote
@@ -314,31 +479,82 @@ export async function respond(input: GatewayInput): Promise<Response> {
         });
         await tx
           .update(apiKeys)
-          .set({ spendMicros: sql`${apiKeys.spendMicros} + ${charge}`, lastUsed: "just now" })
+          .set({
+            spendMicros: sql`${apiKeys.spendMicros} + ${charge}`,
+            reservedMicros: sql`GREATEST(0, ${apiKeys.reservedMicros} - ${input.reservedMicros ?? 0})`,
+            lastUsed: "just now",
+          })
           .where(eq(apiKeys.id, key.id));
-        // Provider earnings mirror the charge, against the provider that actually served. A
-        // simulated request has no provider row to credit, and a provider/model pair that is not in
-        // the table simply updates nothing.
+
         const servingProvider = billed.providerId;
         if (servingProvider) {
-          await tx
-            .update(gatewayProviderModels)
-            .set({
-              earningsMicros: sql`${gatewayProviderModels.earningsMicros} + ${charge}`,
-              requests: sql`${gatewayProviderModels.requests} + 1`,
-              tokens: sql`${gatewayProviderModels.tokens} + ${tokensIn + tokensOut}`,
-              cachedTokens: sql`${gatewayProviderModels.cachedTokens} + ${usage?.cachedPromptTokens ?? 0}`,
-            })
-            .where(
-              and(
-                eq(gatewayProviderModels.providerId, servingProvider),
-                eq(gatewayProviderModels.modelId, billed.model.id),
-              ),
-            );
+          await enqueueJob(tx, {
+            id: `rollup:${requestId}`,
+            topic: "provider.rollup",
+            payload: {
+              providerId: servingProvider,
+              modelId: billed.model.id,
+              chargeMicros: charge,
+              tokens: tokensIn + tokensOut,
+              cachedTokens: usage?.cachedPromptTokens ?? 0,
+            },
+          });
+        }
+
+        if (billed.accountId) {
+          await enqueueJob(tx, {
+            id: `acct_usage:${requestId}:${billed.accountId}`,
+            topic: "account.usage",
+            payload: {
+              accountId: billed.accountId,
+              is429: failure?.status === 429,
+            },
+          });
+        }
+
+        for (const rlAccountId of outcome.rateLimitedAccountIds) {
+          if (rlAccountId === billed.accountId && failure?.status === 429) continue;
+          await enqueueJob(tx, {
+            id: `acct_usage:${requestId}:${rlAccountId}:rl`,
+            topic: "account.usage",
+            payload: {
+              accountId: rlAccountId,
+              is429: true,
+            },
+          });
         }
       });
+
+      if (billed.providerId || billed.accountId || outcome.rateLimitedAccountIds.size > 0) {
+        scheduleGatewayDrain(db);
+      }
+
+      const totalMs = Math.max(1, Date.now() - startedAt);
+      const httpStatus = failure ? failure.status : 200;
+      recordLatency("gateway_total_ms", totalMs);
+      if (ttftMs > 0) recordLatency("gateway_ttft_ms", ttftMs);
+      recordGatewayOutcome({
+        status: httpStatus,
+        failover: Boolean(outcome.failoverNote),
+        circuitOpen: failure?.status === 503,
+      });
+      logStructured(failure ? "warn" : "info", "gateway.request.settled", {
+        requestId,
+        userId: input.userId ?? null,
+        route: input.routeName,
+        modelId: billed.model.id,
+        providerId: billed.providerId ?? "simulated",
+        accountId: billed.accountId,
+        egressIpId: billed.egressIpId,
+        status: httpStatus,
+        ttftMs,
+        totalMs,
+        tokensIn,
+        tokensOut,
+        failover: Boolean(outcome.failoverNote),
+      });
     } finally {
-      release();
+      await release();
     }
   }
 
@@ -349,7 +565,7 @@ export async function respond(input: GatewayInput): Promise<Response> {
     // slices; anything after the first with no id continues the call before it.
     const toolCalls: { id: string; name: string; arguments: string }[] = [];
     try {
-      for await (const event of serve(input, promptTokens, billed, outcome)) {
+      for await (const event of serve(input, promptTokens, billed, outcome, effectiveSignal)) {
         if (event.type === "text") text += event.text;
         else if (event.type === "reasoning") reasoning += event.text;
         else if (event.type === "usage") usage = mergeUsage(usage, event);
@@ -363,7 +579,7 @@ export async function respond(input: GatewayInput): Promise<Response> {
       }
     } catch (error) {
       // A client hang-up is not a failed hop; it still bills for what was delivered.
-      if (input.signal.aborted) aborted = true;
+      if (effectiveSignal.aborted) aborted = true;
       else
         failure = {
           status: 502,
@@ -437,8 +653,8 @@ export async function respond(input: GatewayInput): Promise<Response> {
       const toolCalls = new Map<number, { id: string; name: string; arguments: string }>();
 
       try {
-        for await (const event of serve(input, promptTokens, billed, outcome)) {
-          if (input.signal.aborted) {
+        for await (const event of serve(input, promptTokens, billed, outcome, effectiveSignal)) {
+          if (effectiveSignal.aborted) {
             aborted = true;
             break;
           }
@@ -530,6 +746,10 @@ export async function respond(input: GatewayInput): Promise<Response> {
         await settle().catch(() => undefined);
         controller.close();
       }
+    },
+    cancel() {
+      aborted = true;
+      streamAbort.abort();
     },
   });
 

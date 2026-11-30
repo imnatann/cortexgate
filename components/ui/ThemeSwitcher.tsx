@@ -12,6 +12,11 @@ import {
 import { createPortal } from "react-dom";
 import { CheckIcon } from "@/components/ui/icons";
 import { THEMES, THEME_STORAGE_KEY, isThemeId, type ThemeId } from "@/lib/themes";
+import {
+  THEME_COOKIE,
+  allowsPreferenceCookies,
+  writeBrowserCookie,
+} from "@/lib/cookies";
 
 const POPOVER_WIDTH = 248;
 const POPOVER_GAP = 6;
@@ -33,6 +38,9 @@ function applyTheme(id: ThemeId) {
     window.localStorage.setItem(THEME_STORAGE_KEY, definition.id);
   } catch {
     /* storage can be blocked; the theme still applies for this session */
+  }
+  if (allowsPreferenceCookies()) {
+    writeBrowserCookie(THEME_COOKIE, encodeURIComponent(definition.id));
   }
 }
 
@@ -311,14 +319,15 @@ const SWITCHER_CSS = `
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  height: 30px;
+  height: 32px;
   max-width: 100%;
-  padding: 0 9px;
+  padding: 0 10px;
   border: 1px solid var(--border-default);
-  background: transparent;
+  border-radius: var(--radius-control);
+  background: var(--bg-surface);
   color: var(--ink-secondary);
   font-family: inherit;
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 500;
   line-height: 1;
   cursor: pointer;
@@ -340,6 +349,7 @@ const SWITCHER_CSS = `
   flex: 0 0 auto;
   width: 12px;
   height: 12px;
+  border-radius: var(--radius-pill);
   border: 1px solid var(--border-strong);
   background: linear-gradient(
     90deg,
@@ -361,6 +371,7 @@ const SWITCHER_CSS = `
   max-width: calc(100vw - 16px);
   padding: 6px;
   border: 1px solid var(--border-default);
+  border-radius: var(--radius-card);
   background: var(--bg-elevated);
   box-shadow: var(--shadow-pop);
   transition:
@@ -392,6 +403,7 @@ const SWITCHER_CSS = `
   min-height: 40px;
   padding: 4px 8px;
   border: 0;
+  border-radius: var(--radius-control);
   background: transparent;
   color: var(--ink-primary);
   font: inherit;
@@ -415,6 +427,7 @@ const SWITCHER_CSS = `
   height: 16px;
   overflow: hidden;
   border: 1px solid var(--border-strong);
+  border-radius: 4px;
 }
 .cg-ts__chips > span {
   display: block;

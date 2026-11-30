@@ -7,6 +7,36 @@
   min-width: 0;
 }
 
+.deniedWrap {
+  position: relative;
+  min-width: 0;
+}
+
+.deniedNotice {
+  padding-right: 40px;
+}
+
+.deniedClose {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--status-warn-ink);
+  cursor: pointer;
+}
+
+.deniedClose:hover {
+  border-color: var(--status-warn-border);
+  background: var(--bg-surface);
+}
+
 /* --------------------------------------------------------------------------
    Row 1: KPI ledger strip (one container, hairline dividers)
    ------------------------------------------------------------------------ */
@@ -824,6 +854,43 @@
 }
 
 /* --------------------------------------------------------------------------
+   Aurora Paper KPI Cards Override
+   ------------------------------------------------------------------------ */
+
+.kpiStrip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+  border: 0;
+  background: transparent;
+}
+
+.kpiCell {
+  padding: 20px;
+  border: 1px dashed var(--border-dashed);
+  border-radius: var(--radius-card);
+  background: var(--bg-surface);
+  box-shadow: var(--shadow-card);
+}
+
+.kpiCell + .kpiCell {
+  border-left: 1px dashed var(--border-dashed);
+}
+
+.kpiHero {
+  border: 1px solid var(--border);
+  background: var(--silk-aurora-bg);
+}
+
+.kpiBlue {
+  color: var(--status-info-ink);
+}
+
+.kpiOk {
+  color: var(--status-ok-ink);
+}
+
+/* --------------------------------------------------------------------------
    Responsive
    ------------------------------------------------------------------------ */
 
@@ -837,18 +904,6 @@
   .kpiStrip {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-
-  .kpiCell:nth-child(2n) {
-    border-left: 1px solid var(--border);
-  }
-
-  .kpiCell:nth-child(2n + 1) {
-    border-left: 0;
-  }
-
-  .kpiCell:nth-child(n + 3) {
-    border-top: 1px solid var(--border);
-  }
 }
 
 @media (max-width: 560px) {
@@ -857,12 +912,7 @@
   }
 
   .kpiCell {
-    padding: 14px 16px;
-  }
-
-  .kpiCell + .kpiCell {
-    border-left: 0;
-    border-top: 1px solid var(--border);
+    padding: 16px 18px;
   }
 
   .chartStats {

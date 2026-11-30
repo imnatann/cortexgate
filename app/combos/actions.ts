@@ -2,6 +2,7 @@
 
 import { and, eq, ne } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
+import { invalidateConsoleCache } from "@/lib/db/queries";
 import type { CachePolicy, ComboStep } from "@/lib/data";
 import { policyFromForm } from "@/lib/combos/policy";
 import { requireSession } from "@/lib/auth-guard";
@@ -25,8 +26,16 @@ function stepShare(position: number, total: number): number {
   return Math.pow(2, total - 1 - position) / (Math.pow(2, total) - 1);
 }
 
+function safeRevalidate(path: string): void {
+  try {
+    revalidatePath(path);
+  } catch {
+    /* ignore outside Next.js runtime */
+  }
+}
+
 export async function saveCombo(_previous: string | null, formData: FormData): Promise<string> {
-  await requireSession();
+  const session = await requireSession();
   const comboId = String(formData.get("comboId") ?? "").trim();
   const slug = String(formData.get("slug") ?? "").trim();
   const name = String(formData.get("name") ?? "").trim() || "Untitled combo";
@@ -79,17 +88,33 @@ export async function saveCombo(_previous: string | null, formData: FormData): P
       const unknown = modelIds.find((modelId) => !catalog.has(modelId));
       if (unknown) throw new ComboError(`Unknown model in chain: ${unknown}.`);
 
+      const existing = comboId
+        ? (
+            await tx
+              .select({ id: combos.id, userId: combos.userId, isSystem: combos.isSystem })
+              .from(combos)
+              .where(eq(combos.id, comboId))
+              .limit(1)
+          )[0]
+        : undefined;
+
       // A draft combo from the studio has an id but no row yet; insert it rather than update nothing.
-      const updated = comboId
-        ? await tx
-            .update(combos)
-            .set({ slug, name, status, description, ...policy })
-            .where(eq(combos.id, comboId))
-            .returning({ id: combos.id })
-        : [];
-      if (updated.length === 0) {
+      if (existing) {
+        if (existing.isSystem && session.role !== "admin") {
+          throw new ComboError("System combos can only be edited by an admin.");
+        }
+        if (session.role !== "admin" && existing.userId !== session.userId) {
+          throw new ComboError("You do not have permission to edit this combo.");
+        }
+        await tx
+          .update(combos)
+          .set({ slug, name, status, description, ...policy })
+          .where(eq(combos.id, existing.id));
+      } else {
         await tx.insert(combos).values({
           id,
+          userId: session.userId,
+          isSystem: false,
           slug,
           name,
           status,
@@ -115,13 +140,31 @@ export async function saveCombo(_previous: string | null, formData: FormData): P
     throw error;
   }
 
-  revalidatePath("/combos");
+  invalidateConsoleCache();
+  safeRevalidate("/combos");
   return "saved";
 }
 
 export async function deleteCombo(formData: FormData): Promise<void> {
-  await requireSession();
-  const id = String(formData.get("id") ?? "");
-  if (id) await db().delete(combos).where(eq(combos.id, id));
-  revalidatePath("/combos");
+  const session = await requireSession();
+  const id = String(formData.get("id") ?? "").trim();
+  if (!id) return;
+
+  const [existing] = await db()
+    .select({ id: combos.id, userId: combos.userId, isSystem: combos.isSystem })
+    .from(combos)
+    .where(eq(combos.id, id))
+    .limit(1);
+  if (!existing) return;
+
+  if (existing.isSystem && session.role !== "admin") {
+    throw new Error("System combos cannot be deleted by non-admin users.");
+  }
+  if (session.role !== "admin" && existing.userId !== session.userId) {
+    throw new Error("You do not have permission to delete this combo.");
+  }
+
+  await db().delete(combos).where(eq(combos.id, id));
+  invalidateConsoleCache();
+  safeRevalidate("/combos");
 }

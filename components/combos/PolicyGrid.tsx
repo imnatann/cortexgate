@@ -82,9 +82,64 @@ interface PolicyGridProps {
   slug: string;
   policy: PolicyState;
   onChange: (patch: Partial<PolicyState>) => void;
+  showUsage?: boolean;
+  disabled?: boolean;
 }
 
-export default function PolicyGrid({ slug, policy, onChange }: PolicyGridProps) {
+export function DropInUsageCard({ slug }: { slug: string }) {
+  const [tab, setTab] = useState("oi");
+  const snippets = usageSnippets(slug);
+
+  return (
+    <section className={`cg-card ${styles.usageCard}`} aria-label="Drop-in SDK usage">
+      <div className={styles.usageHead}>
+        <div>
+          <h2 className={styles.sectionTitle}>Drop-in usage</h2>
+          <p className={styles.usageNote}>
+            Clients send the alias; the chain and policy resolve on the gateway.
+          </p>
+        </div>
+        <Tabs
+          items={USAGE_TABS}
+          value={tab}
+          onChange={setTab}
+          ariaLabel="Usage preview language"
+          size="sm"
+        />
+      </div>
+
+      {snippets.map((snippet) => (
+        <div
+          key={snippet.id}
+          className={styles.codePanel}
+          id={`panel-${snippet.id}`}
+          role="tabpanel"
+          aria-labelledby={`tab-${snippet.id}`}
+          hidden={tab !== snippet.id}
+        >
+          <div className={styles.codeHead}>
+            <span className={styles.codeName}>{snippet.filename}</span>
+            <CopyButton value={snippet.code} label="Copy snippet" variant="ghost" />
+          </div>
+          <CodeBlock code={snippet.code} language={snippet.language} />
+        </div>
+      ))}
+
+      <p className={styles.usageNote}>
+        The alias and every fallback step bill per token. No subscription is attached to this
+        route.
+      </p>
+    </section>
+  );
+}
+
+export default function PolicyGrid({
+  slug,
+  policy,
+  onChange,
+  showUsage = true,
+  disabled = false,
+}: PolicyGridProps) {
   const [tab, setTab] = useState("oi");
   const priceId = useId();
   const hedgeId = useId();
@@ -110,6 +165,7 @@ export default function PolicyGrid({ slug, policy, onChange }: PolicyGridProps) 
           <Toggle
             checked={policy.stickyCache}
             onChange={(checked) => onChange({ stickyCache: checked })}
+            disabled={disabled}
             label="Enabled"
             description="Pin consecutive turns to the same publisher node for 60 minutes to preserve Anthropic and OpenAI KV cache."
           />
@@ -130,12 +186,14 @@ export default function PolicyGrid({ slug, policy, onChange }: PolicyGridProps) 
                   key={option.value}
                   className={styles.segmentOption}
                   data-checked={policy.reasoning === option.value ? "true" : "false"}
+                  data-disabled={disabled ? "true" : "false"}
                 >
                   <input
                     className={styles.segmentInput}
                     type="radio"
                     name={reasoningName}
                     value={option.value}
+                    disabled={disabled}
                     checked={policy.reasoning === option.value}
                     onChange={() => onChange({ reasoning: option.value })}
                   />
@@ -160,6 +218,7 @@ export default function PolicyGrid({ slug, policy, onChange }: PolicyGridProps) 
               className={classNames("input", styles.priceInput, priceIssue && styles.inputInvalid)}
               type="text"
               inputMode="decimal"
+              disabled={disabled}
               value={policy.priceCeiling}
               onChange={(event) => onChange({ priceCeiling: event.currentTarget.value })}
               aria-invalid={priceIssue ? true : undefined}
@@ -187,6 +246,7 @@ export default function PolicyGrid({ slug, policy, onChange }: PolicyGridProps) 
               className={classNames("input", styles.priceInput, hedgeIssue && styles.inputInvalid)}
               type="text"
               inputMode="numeric"
+              disabled={disabled}
               value={policy.hedgeMs}
               onChange={(event) => onChange({ hedgeMs: event.currentTarget.value })}
               aria-invalid={hedgeIssue ? true : undefined}
@@ -205,45 +265,47 @@ export default function PolicyGrid({ slug, policy, onChange }: PolicyGridProps) 
         </div>
       </div>
 
-      <div className={styles.usage}>
-        <div className={styles.usageHead}>
-          <div>
-            <h2 className={styles.sectionTitle}>Drop-in usage</h2>
-            <p className={styles.usageNote}>
-              Clients send the alias; the chain and policy resolve on the gateway.
-            </p>
-          </div>
-          <Tabs
-            items={USAGE_TABS}
-            value={tab}
-            onChange={setTab}
-            ariaLabel="Usage preview language"
-            size="sm"
-          />
-        </div>
-
-        {snippets.map((snippet) => (
-          <div
-            key={snippet.id}
-            className={styles.codePanel}
-            id={`panel-${snippet.id}`}
-            role="tabpanel"
-            aria-labelledby={`tab-${snippet.id}`}
-            hidden={tab !== snippet.id}
-          >
-            <div className={styles.codeHead}>
-              <span className={styles.codeName}>{snippet.filename}</span>
-              <CopyButton value={snippet.code} label="Copy snippet" variant="ghost" />
+      {showUsage ? (
+        <div className={styles.usage}>
+          <div className={styles.usageHead}>
+            <div>
+              <h2 className={styles.sectionTitle}>Drop-in usage</h2>
+              <p className={styles.usageNote}>
+                Clients send the alias; the chain and policy resolve on the gateway.
+              </p>
             </div>
-            <CodeBlock code={snippet.code} language={snippet.language} />
+            <Tabs
+              items={USAGE_TABS}
+              value={tab}
+              onChange={setTab}
+              ariaLabel="Usage preview language"
+              size="sm"
+            />
           </div>
-        ))}
 
-        <p className={styles.usageNote}>
-          The alias and every fallback step bill per token. No subscription is attached to this
-          route.
-        </p>
-      </div>
+          {snippets.map((snippet) => (
+            <div
+              key={snippet.id}
+              className={styles.codePanel}
+              id={`panel-${snippet.id}`}
+              role="tabpanel"
+              aria-labelledby={`tab-${snippet.id}`}
+              hidden={tab !== snippet.id}
+            >
+              <div className={styles.codeHead}>
+                <span className={styles.codeName}>{snippet.filename}</span>
+                <CopyButton value={snippet.code} label="Copy snippet" variant="ghost" />
+              </div>
+              <CodeBlock code={snippet.code} language={snippet.language} />
+            </div>
+          ))}
+
+          <p className={styles.usageNote}>
+            The alias and every fallback step bill per token. No subscription is attached to this
+            route.
+          </p>
+        </div>
+      ) : null}
     </section>
   );
 }

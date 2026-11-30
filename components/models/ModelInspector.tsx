@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { ProviderIcon } from "@/components/brand/ProviderIcon";
 import CodeBlock from "@/components/ui/CodeBlock";
 import CopyButton from "@/components/ui/CopyButton";
 import type { Model } from "@/lib/data";
@@ -47,8 +48,11 @@ export default function ModelInspector({ model }: ModelInspectorProps) {
     <div className={styles.inspector}>
       <div className={styles.inspectorBody}>
         <header className={styles.inspectorHeader}>
-          <p className={styles.inspectorLabel}>Selected model</p>
-          <h2 className={styles.inspectorName}>{model.name}</h2>
+          <p className={styles.inspectorLabel}>Selected model · {model.provider}</p>
+          <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+            <ProviderIcon provider={model.provider} size={18} />
+            <h2 className={styles.inspectorName}>{model.name}</h2>
+          </div>
           <div className={styles.inspectorIdRow}>
             <code className={styles.inspectorId}>{model.id}</code>
             <CopyButton value={model.id} label="Copy ID" variant="ghost" />

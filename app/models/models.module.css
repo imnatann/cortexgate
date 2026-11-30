@@ -141,11 +141,12 @@
 
 .searchWrap .searchInput {
   width: 100%;
-  height: 32px;
-  min-height: 32px;
+  height: 34px;
+  min-height: 34px;
   padding: 0 10px 0 30px;
   border: 1px solid var(--border);
-  background-color: var(--surface);
+  border-radius: var(--radius-control);
+  background-color: var(--bg-surface);
   color: var(--fg);
   font-family: var(--font-sans), system-ui, -apple-system, "Segoe UI", sans-serif;
   font-size: 13px;
@@ -182,11 +183,12 @@
 
 .sortField .sortSelect {
   width: auto;
-  height: 32px;
-  min-height: 32px;
-  padding: 0 24px 0 8px;
+  height: 34px;
+  min-height: 34px;
+  padding: 0 26px 0 10px;
   border: 1px solid var(--border);
-  background-color: var(--surface);
+  border-radius: var(--radius-control);
+  background-color: var(--bg-surface);
   color: var(--fg);
   font-family: var(--font-sans), system-ui, -apple-system, "Segoe UI", sans-serif;
   font-size: 12px;
@@ -225,8 +227,9 @@
   align-items: center;
   gap: 6px;
   height: 28px;
-  padding: 0 8px;
+  padding: 0 10px;
   border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
   background: var(--surface-sunken);
   color: var(--fg-secondary);
   font-family: var(--font-sans), system-ui, -apple-system, "Segoe UI", sans-serif;
@@ -253,9 +256,9 @@
 
 .filterChipActive,
 .filterChipActive:hover {
-  background: var(--accent-soft);
-  border-color: var(--accent);
-  color: var(--fg);
+  background: var(--accent-blue);
+  border-color: var(--accent-blue);
+  color: #FFFFFF;
 }
 
 .filterCount {
@@ -263,18 +266,19 @@
   align-items: center;
   justify-content: center;
   min-width: 16px;
-  height: 15px;
-  padding: 0 4px;
+  height: 16px;
+  padding: 0 5px;
+  border-radius: var(--radius-pill);
   background-color: var(--surface);
   color: var(--fg-muted);
   font-family: var(--font-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 12px;
+  font-size: 11px;
   font-variant-numeric: tabular-nums;
 }
 
 .filterChipActive .filterCount {
-  background-color: var(--surface);
-  color: var(--fg-secondary);
+  background-color: rgba(255, 255, 255, 0.16);
+  color: var(--accent-ink);
 }
 
 .resultRow {
@@ -479,12 +483,13 @@
 }
 
 .tag {
-  padding: 0 4px;
+  padding: 1px 6px;
   border: 1px solid var(--border);
+  border-radius: var(--radius-tag);
   background: var(--surface-sunken);
   color: var(--fg-muted);
   font-family: var(--font-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 12px;
+  font-size: 11px;
   line-height: 1.5;
   letter-spacing: 0.04em;
   white-space: nowrap;
@@ -506,15 +511,17 @@
   display: block;
   width: 100%;
   max-width: 88px;
-  height: 4px;
-  background: var(--border);
+  height: 5px;
+  border-radius: var(--radius-pill);
+  background: var(--border-subtle);
   overflow: hidden;
 }
 
 .depthFill {
   display: block;
   height: 100%;
-  background: var(--accent);
+  border-radius: var(--radius-pill);
+  background: var(--status-info-ink);
 }
 
 .nodeCount {
@@ -592,12 +599,14 @@
 .discountTag {
   display: inline-flex;
   align-items: center;
-  height: 16px;
-  padding: 0 5px;
+  height: 18px;
+  padding: 0 6px;
+  border: 1px solid var(--status-ok-border);
+  border-radius: var(--radius-tag);
   background: var(--success-bg);
   color: var(--success-fg);
   font-family: var(--font-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.01em;
   font-variant-numeric: tabular-nums;
@@ -623,6 +632,7 @@
   width: 28px;
   height: 28px;
   border: 1px solid var(--border);
+  border-radius: var(--radius-control);
   background: transparent;
   color: var(--fg-secondary);
   transition:
@@ -696,8 +706,10 @@
   display: flex;
   flex-direction: column;
   min-width: 0;
-  border: 1px solid var(--border);
+  border: 1px dashed var(--border-dashed);
+  border-radius: var(--radius-card);
   background-color: var(--surface);
+  box-shadow: var(--shadow-card);
   overflow: hidden;
 }
 
@@ -825,24 +837,17 @@
 .specGrid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 1px;
+  gap: 8px;
   margin: 0;
-  background: var(--border);
 }
 
 .specCell {
   display: grid;
   gap: 2px;
-  padding: 8px 10px;
-  background-color: var(--surface);
-}
-
-.specCell:nth-child(odd) {
-  padding-left: 0;
-}
-
-.specCell:nth-child(even) {
-  padding-right: 0;
+  padding: 9px 11px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-inner);
+  background-color: var(--bg-recessed);
 }
 
 .specLabel {
@@ -928,15 +933,17 @@
 }
 
 .tierTrack {
-  height: 4px;
-  background: var(--border);
+  height: 5px;
+  border-radius: var(--radius-pill);
+  background: var(--border-subtle);
   overflow: hidden;
 }
 
 .tierFill {
   display: block;
   height: 100%;
-  background: var(--accent);
+  border-radius: var(--radius-pill);
+  background: var(--status-info-ink);
 }
 
 .tierNote {
@@ -949,19 +956,20 @@
 .surfaces {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px;
+  gap: 5px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
 .surfaceTag {
-  padding: 2px 6px;
+  padding: 2px 7px;
   border: 1px solid var(--border);
+  border-radius: var(--radius-tag);
   background: var(--surface-sunken);
   color: var(--fg-secondary);
   font-family: var(--font-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 12px;
+  font-size: 11px;
   line-height: 1.5;
 }
 
@@ -1191,4 +1199,11 @@
   .iconLink {
     transition: none;
   }
+}
+
+.toolbar,
+.tablePanel {
+  border: 1px dashed var(--border-dashed);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-card);
 }

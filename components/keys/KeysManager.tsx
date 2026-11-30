@@ -1,5 +1,8 @@
 "use client";
 
+import Pagination, { paginateItems } from "@/components/ui/Pagination";
+import SelectMenu from "@/components/ui/SelectMenu";
+
 import {
   useActionState,
   useEffect,
@@ -73,6 +76,11 @@ export default function KeysManager({ initialKeys, policies, combos }: KeysManag
   useEffect(() => {
     setKeys(initialKeys.map((key) => ({ ...key, allowedRoutes: [...key.allowedRoutes] })));
   }, [initialKeys]);
+
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(6);
+  const [createRoute, setCreateRoute] = useState("All models");
+  const pagedKeys = paginateItems(keys, page, pageSize);
 
   const [generateOpen, setGenerateOpen] = useState(false);
   const [draftName, setDraftName] = useState("");
@@ -204,6 +212,7 @@ export default function KeysManager({ initialKeys, policies, combos }: KeysManag
     };
 
     setKeys((previous) => [newKey, ...previous]);
+    setPage(1);
     setRevoked(null);
     setCreatedSecret(secret);
     setCreatedRoutes(routes);
@@ -311,7 +320,7 @@ export default function KeysManager({ initialKeys, policies, combos }: KeysManag
             </div>
           </header>
 
-          <form className={s.formGrid} action={createKeyAction}>
+          <form className={s.quickCreateRow} action={createKeyAction}>
             <div className="field">
               <label htmlFor={createNameId}>Key name</label>
               <input
@@ -327,25 +336,23 @@ export default function KeysManager({ initialKeys, policies, combos }: KeysManag
 
             <div className="field">
               <label htmlFor={createRoutesId}>Allowed routes</label>
-              <select
-                className="input"
+              <SelectMenu
                 id={createRoutesId}
                 name="allowedRoutes"
-                multiple
-                size={Math.min(routeOptions.length, 5)}
-                defaultValue={["All models"]}
-              >
-                {routeOptions.map((route) => (
-                  <option key={route.value} value={route.value}>
-                    {route.label}
-                  </option>
-                ))}
-              </select>
-              <p className="field-hint">Unselected means every route in this workspace.</p>
+                ariaLabel="Allowed routes"
+                value={createRoute}
+                onChange={setCreateRoute}
+                minMenuWidth={240}
+                options={routeOptions.map((route) => ({
+                  value: route.value,
+                  label: route.label,
+                  hint: route.hint,
+                }))}
+              />
             </div>
 
             <div className="field">
-              <label htmlFor={createCapId}>Hard spend cap (USD)</label>
+              <label htmlFor={createCapId}>Hard cap (USD)</label>
               <input
                 className="input"
                 id={createCapId}
@@ -360,14 +367,16 @@ export default function KeysManager({ initialKeys, policies, combos }: KeysManag
               />
             </div>
 
-            <button type="submit" className="btn btn-solid" disabled={creating}>
-              {creating ? "Creating..." : "Create key"}
-            </button>
+            <div className={s.quickCreateAction}>
+              <button type="submit" className="btn btn-solid" disabled={creating}>
+                {creating ? "Creating..." : "Create key"}
+              </button>
+            </div>
           </form>
 
           {newSecret ? (
-            <output className={s.secretBox} aria-label="New API key">
-              <span className={s.legend}>Copy this key now — it is not stored</span>
+            <output className={s.inlineSecretBox} aria-label="New API key">
+              <span className={s.legend}>Copy this key now · shown once</span>
               <code className="mono">{newSecret}</code>
               <span className={s.secretActions}>
                 <CopyButton value={newSecret} label="Copy key" variant="outline" />
@@ -393,8 +402,8 @@ export default function KeysManager({ initialKeys, policies, combos }: KeysManag
                 <span className={s.headSpendLabel}>Committed spend</span>
                 <SpendBar value={totals.spend} cap={totals.cap} />
               </div>
-              <button type="button" className="btn btn-solid" onClick={openGenerate}>
-                Create API secret
+              <button type="button" className="btn btn-outline" onClick={openGenerate}>
+                Multi-route key modal
               </button>
             </div>
           </header>
@@ -432,7 +441,7 @@ export default function KeysManager({ initialKeys, policies, combos }: KeysManag
                   </tr>
                 </thead>
                 <tbody>
-                  {keys.map((key) => (
+                  {pagedKeys.items.map((key) => (
                     <tr key={key.id}>
                       <td>
                         <span className={s.keyCell}>
@@ -450,7 +459,11 @@ export default function KeysManager({ initialKeys, policies, combos }: KeysManag
                       <td>
                         <span className={s.routeTags}>
                           {key.allowedRoutes.map((route) => (
-                            <span className={s.routeTag} key={route}>
+                            <span
+                              className={s.routeTag}
+                              data-combo={route !== "All models" ? "true" : undefined}
+                              key={route}
+                            >
                               {route}
                             </span>
                           ))}
@@ -529,6 +542,19 @@ export default function KeysManager({ initialKeys, policies, combos }: KeysManag
               </table>
             </div>
           )}
+
+          <Pagination
+            page={pagedKeys.page}
+            pageSize={pagedKeys.pageSize}
+            totalItems={pagedKeys.totalItems}
+            onPageChange={setPage}
+            onPageSizeChange={(next) => {
+              setPageSize(next);
+              setPage(1);
+            }}
+            pageSizeOptions={[6, 10, 20]}
+            itemLabel="API keys"
+          />
 
           {revoked ? (
             <div className={s.undoBar}>

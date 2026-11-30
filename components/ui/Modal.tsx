@@ -110,6 +110,7 @@ export default function Modal({
   max-height: 90vh;
   background: var(--bg-elevated);
   border: 1px solid var(--border-default);
+  border-radius: var(--radius-card);
   box-shadow: var(--shadow-pop);
   overflow: hidden;
 }

@@ -10,9 +10,10 @@ import {
   useState,
   type FormEvent,
 } from "react";
-import ConsoleShell from "@/components/console/ConsoleShell";
+import ConsoleShell, { type ConsoleShellUser } from "@/components/console/ConsoleShell";
 import type { EdgeBadge } from "@/lib/db/queries";
 import Modal from "@/components/ui/Modal";
+import SelectMenu from "@/components/ui/SelectMenu";
 import ComboList, { type LibraryCombo } from "@/components/combos/ComboList";
 import ChainEditor, {
   blendRates,
@@ -21,7 +22,9 @@ import ChainEditor, {
   type EditorNotice,
 } from "@/components/combos/ChainEditor";
 import { saveCombo } from "@/app/combos/actions";
-import PolicyGrid from "@/components/combos/PolicyGrid";
+import PacketFlowSim, { type FaultMode } from "@/components/combos/PacketFlowSim";
+import PolicyGrid, { DropInUsageCard } from "@/components/combos/PolicyGrid";
+import { SilkCanvas } from "@/components/ui/SilkCanvas";
 import {
   DEFAULT_POLICY,
   hedgeError,
@@ -42,6 +45,7 @@ function toLibrary(combo: Combo): LibraryCombo {
     description: combo.description,
     volumePerWeek: combo.volumePerWeek,
     avgDiscountPct: combo.avgDiscountPct,
+    isSystem: Boolean(combo.isSystem),
     steps: combo.steps.map((step, index) => ({
       uid: `${combo.id}-${index}`,
       modelId: step.modelId,
@@ -66,11 +70,15 @@ export default function CombosStudio({
   models,
   balance,
   edgeBadge,
+  user,
+  openTicketsCount,
 }: {
   combos: Combo[];
   models: Model[];
   balance: number;
   edgeBadge: EdgeBadge;
+  user?: ConsoleShellUser | null;
+  openTicketsCount?: number;
 }) {
   const initialLibrary = useMemo(() => combos.map(toLibrary), [combos]);
   const modelById = useMemo(
@@ -86,6 +94,7 @@ export default function CombosStudio({
   const [notice, setNotice] = useState<EditorNotice | null>(null);
   const [testResult, setTestResult] = useState<EditorNotice | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
+  const [fault, setFault] = useState<FaultMode>("normal");
   const [newName, setNewName] = useState("");
   const [newTemplate, setNewTemplate] = useState(initialLibrary[0]?.id ?? "");
   const [newError, setNewError] = useState<string | null>(null);
@@ -133,6 +142,8 @@ export default function CombosStudio({
         eyebrow="Server-side routing bundles"
         balance={balance}
         edgeBadge={edgeBadge}
+        user={user}
+        openTicketsCount={openTicketsCount}
       >
         <p className={styles.pageLede}>
           Bundle multiple pooled models behind one alias with deterministic failover, sticky prompt
@@ -145,6 +156,8 @@ export default function CombosStudio({
     );
   }
   const savedPolicy = selected.policy;
+  const isSystemCombo = Boolean(selected.isSystem);
+  const isReadOnlySystem = isSystemCombo && user?.role !== "admin";
   const priceIssue = priceError(policy.priceCeiling);
   const hedgeIssue = hedgeError(policy.hedgeMs);
   const invalid = priceIssue !== null || hedgeIssue !== null;
@@ -322,6 +335,7 @@ export default function CombosStudio({
       description: "",
       volumePerWeek: 0,
       avgDiscountPct: blendRates(steps, modelById).discount,
+      isSystem: false,
       steps,
       policy: templatePolicy,
     };
@@ -333,7 +347,7 @@ export default function CombosStudio({
     setNotice({
       tone: "info",
       title: "Combo created",
-      body: "Combo active in this workspace.",
+      body: "Combo active in this workspace. Save changes to persist your custom alias.",
     });
     setTestResult(null);
     setModalOpen(false);
@@ -346,6 +360,8 @@ export default function CombosStudio({
       eyebrow="Server-side routing bundles"
       balance={balance}
       edgeBadge={edgeBadge}
+      user={user}
+      openTicketsCount={openTicketsCount}
       actions={
         <button type="button" className="btn btn-solid" onClick={openModal}>
           + New combo
@@ -357,58 +373,130 @@ export default function CombosStudio({
         caching, and per-route budget caps.
       </p>
 
-      <div className={styles.studio}>
-        <div className={styles.listCol}>
-          <ComboList
-            combos={library}
-            modelById={modelById}
-            selectedId={selected.id}
-            onSelect={handleSelect}
-          />
-        </div>
-        <div className={styles.detail}>
-          <form ref={saveFormRef} action={saveAction}>
-            <input type="hidden" name="comboId" value={selected.id} />
-            <input type="hidden" name="slug" value={selected.slug} />
-            <input type="hidden" name="name" value={selected.name} />
-            <input type="hidden" name="status" value={selected.status} />
-            <input type="hidden" name="description" value={selected.description} />
-            {chain.map((step, index) => (
-              <Fragment key={step.uid}>
-                <input type="hidden" name="stepModelId" value={step.modelId} />
-                <input type="hidden" name="stepRole" value={roleLabel(index)} />
-                <input type="hidden" name="stepTrigger" value={step.trigger} />
-                <input type="hidden" name="stepCache" value={step.cache} />
-                <input
-                  type="hidden"
-                  name="stepRate"
-                  value={String(modelById[step.modelId]?.poolIn ?? 0)}
+      <div className={styles.studioShell}>
+        <ComboList
+          combos={library}
+          modelById={modelById}
+          selectedId={selected.id}
+          userRole={user?.role}
+          onSelect={handleSelect}
+        />
+
+        <div className={styles.workbench}>
+          <div className={styles.leftCol}>
+            <div className={`cg-card ${styles.editorCard}`}>
+              <form ref={saveFormRef} action={saveAction}>
+                <input type="hidden" name="comboId" value={selected.id} />
+                <input type="hidden" name="slug" value={selected.slug} />
+                <input type="hidden" name="name" value={selected.name} />
+                <input type="hidden" name="status" value={selected.status} />
+                <input type="hidden" name="description" value={selected.description} />
+                {chain.map((step, index) => (
+                  <Fragment key={step.uid}>
+                    <input type="hidden" name="stepModelId" value={step.modelId} />
+                    <input type="hidden" name="stepRole" value={roleLabel(index)} />
+                    <input type="hidden" name="stepTrigger" value={step.trigger} />
+                    <input type="hidden" name="stepCache" value={step.cache} />
+                    <input
+                      type="hidden"
+                      name="stepRate"
+                      value={String(modelById[step.modelId]?.poolIn ?? 0)}
+                    />
+                  </Fragment>
+                ))}
+                <input type="hidden" name="policyStickyCache" value={policy.stickyCache ? "on" : ""} />
+                <input type="hidden" name="policyReasoning" value={policy.reasoning} />
+                <input type="hidden" name="policyPriceCeiling" value={policy.priceCeiling} />
+                <input type="hidden" name="policyHedgeMs" value={policy.hedgeMs} />
+                <ChainEditor
+                  models={models}
+                  modelById={modelById}
+                  slug={selected.slug}
+                  steps={chain}
+                  dirty={dirty}
+                  invalid={invalid}
+                  isSystem={isSystemCombo}
+                  readOnly={isReadOnlySystem}
+                  notice={notice}
+                  testResult={testResult}
+                  onModelChange={handleModelChange}
+                  onMove={handleMove}
+                  onRemove={handleRemove}
+                  onAdd={handleAdd}
+                  onSave={handleSave}
+                  onDiscard={handleDiscard}
+                  onTestFailover={handleTestFailover}
                 />
-              </Fragment>
-            ))}
-            <input type="hidden" name="policyStickyCache" value={policy.stickyCache ? "on" : ""} />
-            <input type="hidden" name="policyReasoning" value={policy.reasoning} />
-            <input type="hidden" name="policyPriceCeiling" value={policy.priceCeiling} />
-            <input type="hidden" name="policyHedgeMs" value={policy.hedgeMs} />
-            <ChainEditor
-              models={models}
-              modelById={modelById}
-              slug={selected.slug}
+              </form>
+            </div>
+
+            <div className={`cg-card ${styles.policyCard}`}>
+              <PolicyGrid
+                slug={selected.slug}
+                policy={policy}
+                disabled={isReadOnlySystem}
+                onChange={handlePolicyChange}
+                showUsage={false}
+              />
+            </div>
+          </div>
+
+          <div className={styles.rightCol}>
+            <PacketFlowSim
+              comboSlug={selected.slug}
               steps={chain}
-              dirty={dirty}
-              invalid={invalid}
-              notice={notice}
-              testResult={testResult}
-              onModelChange={handleModelChange}
-              onMove={handleMove}
-              onRemove={handleRemove}
-              onAdd={handleAdd}
-              onSave={handleSave}
-              onDiscard={handleDiscard}
-              onTestFailover={handleTestFailover}
+              fault={fault}
+              onFaultChange={setFault}
             />
-          </form>
-          <PolicyGrid slug={selected.slug} policy={policy} onChange={handlePolicyChange} />
+
+            <aside className={`silk-aurora-card ${styles.econCard}`} aria-label="Live unit economics">
+              <SilkCanvas />
+              <div className={styles.econTop}>
+                <div>
+                  <span className={styles.econEyebrow}>Live Unit Economics</span>
+                  <p className={styles.econMainVal}>
+                    -{Math.round(blendRates(chain, modelById).discount)}%
+                  </p>
+                  <p className={styles.simSub}>
+                    Blended savings vs official single-provider APIs
+                  </p>
+                </div>
+              </div>
+              <div className={styles.econRows}>
+                <div className={styles.econRow}>
+                  <span className={styles.econKey}>Route alias</span>
+                  <span className={styles.econVal}>{selected.slug}</span>
+                </div>
+                <div className={styles.econRow}>
+                  <span className={styles.econKey}>Chain depth</span>
+                  <span className={styles.econVal}>{chain.length} nodes</span>
+                </div>
+                <div className={styles.econRow}>
+                  <span className={styles.econKey}>Blended input</span>
+                  <span className={`${styles.econVal} ${styles.econValBlue}`}>
+                    $
+                    {chain
+                      .reduce((sum, step, idx) => {
+                        const weight =
+                          Math.pow(2, chain.length - 1 - idx) /
+                          (Math.pow(2, chain.length) - 1);
+                        return sum + (modelById[step.modelId]?.poolIn ?? 0) * weight;
+                      }, 0)
+                      .toFixed(3)}
+                    /1M
+                  </span>
+                </div>
+                <div className={styles.econRow}>
+                  <span className={styles.econKey}>Hedge budget</span>
+                  <span className={styles.econVal}>
+                    {policy.hedgeMs ? `${policy.hedgeMs}ms race` : "Off"}
+                  </span>
+                </div>
+              </div>
+            </aside>
+
+            <DropInUsageCard slug={selected.slug} />
+          </div>
         </div>
       </div>
 
@@ -448,21 +536,21 @@ export default function CombosStudio({
 
           <div className="field">
             <label htmlFor="combo-template">Start from</label>
-            <select
+            <SelectMenu
               id="combo-template"
-              className="select"
+              ariaLabel="Start from template"
               value={newTemplate}
-              onChange={(event) => {
-                setNewTemplate(event.currentTarget.value);
+              onChange={(nextVal) => {
+                setNewTemplate(nextVal);
                 setNewError(null);
               }}
-            >
-              {library.map((combo) => (
-                <option key={combo.id} value={combo.id}>
-                  {combo.name} ({combo.steps.length} steps)
-                </option>
-              ))}
-            </select>
+              options={library.map((combo) => ({
+                value: combo.id,
+                label: combo.name,
+                hint: combo.slug,
+                badge: `${combo.steps.length} steps`,
+              }))}
+            />
             <p className="field-hint">
               The template copies the saved chain and policy of an existing combo.
             </p>

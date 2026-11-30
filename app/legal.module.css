@@ -116,32 +116,32 @@
 }
 
 .section {
-  padding-block: var(--s5);
-  border-bottom: 1px solid var(--border);
+  padding: 24px;
+  margin-bottom: 16px;
+  border: 1px dashed var(--border-dashed);
+  border-radius: var(--radius-card);
+  background: var(--bg-surface);
+  box-shadow: var(--shadow-card);
   scroll-margin-top: 88px;
 }
 
-.section:first-of-type {
-  padding-block-start: 0;
-}
-
 .section:last-of-type {
-  border-bottom: 0;
-  padding-block-end: 0;
+  margin-bottom: 0;
 }
 
 .sectionHead {
   display: flex;
   align-items: baseline;
   gap: 10px;
-  margin-bottom: 8px;
+  margin-bottom: 10px;
 }
 
 .sectionNumber {
-  color: var(--fg-muted);
+  color: var(--accent-text);
   font-family: var(--font-code);
-  font-size: 12px;
-  letter-spacing: 0.05em;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
   font-variant-numeric: tabular-nums;
 }
@@ -149,10 +149,10 @@
 .section h2 {
   margin: 0;
   color: var(--fg);
-  font-size: 14px;
+  font-size: 15px;
   line-height: 1.35;
-  font-weight: 600;
-  letter-spacing: -0.005em;
+  font-weight: 700;
+  letter-spacing: -0.01em;
 }
 
 .section p {
@@ -190,17 +190,18 @@
 }
 
 .code {
-  padding: 1px 5px;
+  padding: 2px 6px;
   border: 1px solid var(--border);
-  background: var(--code);
+  border-radius: var(--radius-tag);
+  background: var(--surface-code);
   color: var(--fg);
   font-family: var(--font-code);
-  font-size: 0.92em;
+  font-size: 0.9em;
   white-space: nowrap;
 }
 
 .link {
-  color: var(--accent-text);
+  color: var(--status-info-ink);
   text-decoration: underline;
   text-decoration-color: var(--border-strong);
   text-underline-offset: 3px;
@@ -222,6 +223,8 @@
   overflow-x: auto;
   margin-block: 12px var(--s3);
   border: 1px solid var(--border);
+  border-radius: var(--radius-inner);
+  background: var(--bg-surface);
 }
 
 .table {
@@ -237,7 +240,7 @@
   background: var(--surface-sunken);
   color: var(--fg-muted);
   font-family: var(--font-code);
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 500;
   letter-spacing: 0.05em;
   text-transform: uppercase;
@@ -247,7 +250,7 @@
 
 .table td {
   padding: 10px 12px;
-  border-bottom: 1px solid var(--border);
+  border-bottom: 1px solid var(--border-subtle);
   color: var(--fg-secondary);
   vertical-align: top;
 }
@@ -264,9 +267,11 @@
 
 .foot {
   grid-column: 1 / -1;
-  margin-block-start: var(--s6);
-  padding-block-start: var(--s4);
-  border-top: 1px solid var(--border);
+  margin-block-start: var(--s5);
+  padding: 18px 22px;
+  border: 1px dashed var(--border-dashed);
+  border-radius: var(--radius-card);
+  background: var(--bg-surface);
   color: var(--fg-muted);
   font-size: 12px;
   line-height: 1.6;
@@ -293,9 +298,11 @@
 
   .toc {
     position: static;
-    padding: var(--s3);
-    border: 1px solid var(--border);
+    padding: 18px;
+    border: 1px dashed var(--border-dashed);
+    border-radius: var(--radius-card);
     background: var(--surface);
+    box-shadow: var(--shadow-card);
   }
 
   .tocList {
@@ -315,6 +322,6 @@
   }
 
   .section {
-    padding-block: var(--s4);
+    padding: 18px;
   }
 }

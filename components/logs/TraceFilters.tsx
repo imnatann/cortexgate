@@ -2,11 +2,20 @@
 
 import { useId } from "react";
 import { SearchIcon } from "@/components/ui/icons";
+import SelectMenu from "@/components/ui/SelectMenu";
 import { classNames } from "@/lib/format";
 import type { TraceStatus } from "@/lib/data";
 import s from "../../app/logs/logs.module.css";
 
 export type StatusFilter = "All" | TraceStatus;
+
+const STATUS_TONE: Record<StatusFilter, "neutral" | "ok" | "info" | "warn" | "err"> = {
+  All: "neutral",
+  "200 OK": "ok",
+  "CACHE HIT": "info",
+  FAILOVER: "warn",
+  BLOCKED: "err",
+};
 
 export interface StatusOption {
   value: StatusFilter;
@@ -95,54 +104,45 @@ export default function TraceFilters({
             <label className={s.selectLabel} htmlFor={modelId}>
               Model
             </label>
-            <select
-              className={s.filterSelect}
+            <SelectMenu
               id={modelId}
+              ariaLabel="Filter by model"
+              size="sm"
+              minMenuWidth={220}
+              options={modelOptions}
               value={model}
-              onChange={(event) => onModelChange(event.currentTarget.value)}
-            >
-              {modelOptions.map((option) => (
-                <option key={option.value} value={option.value}>
-                  {option.label}
-                </option>
-              ))}
-            </select>
+              onChange={onModelChange}
+            />
           </div>
 
           <div className={s.selectWrap}>
             <label className={s.selectLabel} htmlFor={popId}>
               PoP
             </label>
-            <select
-              className={s.filterSelect}
+            <SelectMenu
               id={popId}
+              ariaLabel="Filter by PoP"
+              size="sm"
+              minMenuWidth={150}
+              options={popOptions}
               value={pop}
-              onChange={(event) => onPopChange(event.currentTarget.value)}
-            >
-              {popOptions.map((option) => (
-                <option key={option.value} value={option.value}>
-                  {option.label}
-                </option>
-              ))}
-            </select>
+              onChange={onPopChange}
+            />
           </div>
 
           <div className={s.selectWrap}>
             <label className={s.selectLabel} htmlFor={rangeId}>
               Window
             </label>
-            <select
-              className={s.filterSelect}
+            <SelectMenu
               id={rangeId}
+              ariaLabel="Filter by window"
+              size="sm"
+              minMenuWidth={150}
+              options={rangeOptions}
               value={range}
-              onChange={(event) => onRangeChange(event.currentTarget.value)}
-            >
-              {rangeOptions.map((option) => (
-                <option key={option.value} value={option.value}>
-                  {option.label}
-                </option>
-              ))}
-            </select>
+              onChange={onRangeChange}
+            />
           </div>
         </div>
 
@@ -163,10 +163,12 @@ export default function TraceFilters({
               key={option.value}
               type="button"
               className={s.statusTab}
+              data-tone={STATUS_TONE[option.value]}
               aria-pressed={status === option.value}
               onClick={() => onStatusChange(option.value)}
             >
-              {option.value}
+              <span className={s.statusDot} aria-hidden="true" />
+              <span className={s.statusLabel}>{option.value}</span>
               <span className={s.statusCount} aria-hidden="true">
                 {option.count}
               </span>
@@ -179,7 +181,7 @@ export default function TraceFilters({
 
         <div className={s.filterMeta}>
           <p className={s.resultCount} role="status">
-            {resultCount} of {totalCount} traces
+            <strong>{resultCount}</strong> of {totalCount} traces
           </p>
           {dirty ? (
             <button type="button" className={s.resetButton} onClick={onReset}>

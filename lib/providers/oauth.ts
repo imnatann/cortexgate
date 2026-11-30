@@ -45,11 +45,13 @@ export function expiryFrom(body: unknown, now: number = Date.now()): number | nu
   return null;
 }
 
+const OAUTH_TIMEOUT_MS = 8_000;
+
 export async function startDeviceFlow(baseUrl: string): Promise<DeviceFlow> {
   const host = baseUrl.replace(/\/+$/, "");
   const response = await fetch(
     `${host}/v2/plugin/auth/state?platform=VSCode`,
-    { method: "POST", headers: NO_AUTH_HEADERS },
+    { method: "POST", headers: NO_AUTH_HEADERS, signal: AbortSignal.timeout(OAUTH_TIMEOUT_MS) },
   );
   if (!response.ok) {
     throw new Error(
@@ -80,7 +82,7 @@ export async function pollDeviceFlow(
 ): Promise<{ credential: string; refreshToken: string; expiresAt: number | null } | null> {
   const response = await fetch(
     `${baseUrl.replace(/\/+$/, "")}/v2/plugin/auth/token?state=${encodeURIComponent(state)}`,
-    { headers: NO_AUTH_HEADERS },
+    { headers: NO_AUTH_HEADERS, signal: AbortSignal.timeout(OAUTH_TIMEOUT_MS) },
   );
   if (!response.ok) return null;
 
@@ -112,6 +114,7 @@ export async function refreshAccessToken(
       "X-Refresh-Token": refreshToken,
       "X-Auth-Refresh-Source": "plugin",
     },
+    signal: AbortSignal.timeout(OAUTH_TIMEOUT_MS),
   });
   if (!response.ok) {
     throw new Error(`CodeBuddy token refresh failed: HTTP ${response.status}`);

@@ -2,6 +2,7 @@
 
 import { useId, useState } from "react";
 import InlineNotice from "@/components/ui/InlineNotice";
+import Pagination, { paginateItems } from "@/components/ui/Pagination";
 import type { PublisherNode } from "@/lib/data";
 import { classNames, pct, usd } from "@/lib/format";
 import styles from "@/app/publisher/publisher.module.css";
@@ -16,6 +17,8 @@ const HEALTH_FLOOR = 95;
 
 export default function NodeTable({ nodes, action }: NodeTableProps) {
   const [query, setQuery] = useState("");
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
   const searchId = useId();
 
   const rows = nodes.filter((node: PublisherNode) => {
@@ -27,6 +30,7 @@ export default function NodeTable({ nodes, action }: NodeTableProps) {
       node.models.some((model) => model.toLowerCase().includes(needle))
     );
   });
+  const paged = paginateItems(rows, page, pageSize);
 
   return (
     <section className={styles.nodeCard} aria-labelledby="nodes-heading">
@@ -49,7 +53,10 @@ export default function NodeTable({ nodes, action }: NodeTableProps) {
             type="search"
             placeholder="Filter alias, region, model"
             value={query}
-            onChange={(event) => setQuery(event.currentTarget.value)}
+            onChange={(event) => {
+              setQuery(event.currentTarget.value);
+              setPage(1);
+            }}
           />
         </div>
       </div>
@@ -96,7 +103,7 @@ export default function NodeTable({ nodes, action }: NodeTableProps) {
               </tr>
             </thead>
             <tbody>
-              {rows.map((node) => {
+              {paged.items.map((node) => {
                 const active = node.active;
                 return (
                   <tr key={node.id} data-paused={active ? undefined : "true"}>
@@ -161,6 +168,18 @@ export default function NodeTable({ nodes, action }: NodeTableProps) {
           </table>
         </div>
       )}
+      <Pagination
+        page={paged.page}
+        pageSize={paged.pageSize}
+        totalItems={paged.totalItems}
+        onPageChange={setPage}
+        onPageSizeChange={(next) => {
+          setPageSize(next);
+          setPage(1);
+        }}
+        pageSizeOptions={[8, 10, 24]}
+        itemLabel="nodes"
+      />
 
       <div className={styles.nodeFoot}>
         <InlineNotice tone="info" title="Pause is a routing change, not a disconnect">

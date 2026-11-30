@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useId, useRef } from "react";
+import { ProviderIcon } from "@/components/brand/ProviderIcon";
 import CopyButton from "@/components/ui/CopyButton";
+import SelectMenu, { type SelectOption } from "@/components/ui/SelectMenu";
 import StatusChip from "@/components/ui/StatusChip";
 import { ChevronDownIcon, PauseIcon, RefreshIcon } from "@/components/ui/icons";
 import { classNames, ms, usd } from "@/lib/format";
@@ -9,7 +11,7 @@ import styles from "@/app/playground/playground.module.css";
 
 export type ArenaStatus = "idle" | "streaming" | "done" | "stopped";
 
-export interface PaneOption {
+export interface PaneOption extends SelectOption {
   value: string;
   label: string;
 }
@@ -24,14 +26,30 @@ export interface TraceRow {
   value: string;
 }
 
+export interface PaneModelSpecs {
+  id: string;
+  name: string;
+  provider: string;
+  context: number;
+  maxOutput: number;
+  poolIn: number;
+  poolOut: number;
+  discount: number;
+  cache: string;
+  surfaces: string[];
+}
+
 interface ArenaPaneProps {
   paneLabel: string;
+  accent?: "blue" | "coral";
   assistantLabel: string;
   options: PaneOption[];
   value: string;
   onSelect: (value: string) => void;
   poolBadge: string;
   routeLabel: string;
+  winnerTag?: string | null;
+  modelSpecs?: PaneModelSpecs;
   metrics: { ttftMs: number; speed: number; cost: number };
   prompt: string;
   response: { text: string; status: ArenaStatus; language: string };
@@ -59,17 +77,24 @@ const STATUS_TONE: Record<ArenaStatus, "neutral" | "info" | "success" | "warn"> 
   stopped: "warn",
 };
 
-// Placeholder for telemetry that has no measured value yet.
-const NOT_MEASURED = "\u2014";
+const NOT_MEASURED = "—";
+
+function compactK(value: number): string {
+  if (value >= 1000) return `${Math.round(value / 1000)}K`;
+  return String(value);
+}
 
 export default function ArenaPane({
   paneLabel,
+  accent = "blue",
   assistantLabel,
   options,
   value,
   onSelect,
   poolBadge,
   routeLabel,
+  winnerTag,
+  modelSpecs,
   metrics,
   prompt,
   response,
@@ -98,24 +123,28 @@ export default function ArenaPane({
   const caret = streaming ? <span className={styles.caret} aria-hidden="true" /> : null;
 
   return (
-    <article className={styles.pane} aria-label={`${paneLabel}: ${assistantLabel}`}>
+    <article
+      className={styles.pane}
+      data-accent={accent}
+      aria-label={`${paneLabel}: ${assistantLabel}`}
+    >
       <header className={styles.paneHeader}>
-        <label className={styles.paneTag} htmlFor={selectId}>
-          {paneLabel}
-        </label>
-        <select
-          id={selectId}
-          className={classNames("select", styles.paneSelect)}
-          title={assistantLabel}
-          value={value}
-          onChange={(event) => onSelect(event.currentTarget.value)}
-        >
-          {options.map((option) => (
-            <option key={option.value} value={option.value}>
-              {option.label}
-            </option>
-          ))}
-        </select>
+        <div className={styles.paneSelectGroup}>
+          <span className={styles.paneTag} data-accent={accent}>
+            {paneLabel}
+          </span>
+          <SelectMenu
+            id={selectId}
+            ariaLabel={`${paneLabel} model route`}
+            variant="ghost"
+            size="sm"
+            minMenuWidth={290}
+            className={styles.paneSelect}
+            options={options}
+            value={value}
+            onChange={onSelect}
+          />
+        </div>
 
         <div className={styles.telemetry} data-idle={idle ? "true" : "false"}>
           <span
@@ -142,6 +171,7 @@ export default function ArenaPane({
         </div>
 
         <span className={styles.paneStatus}>
+          {winnerTag ? <span className={styles.winnerBadge}>{winnerTag}</span> : null}
           <StatusChip
             tone={STATUS_TONE[response.status]}
             label={STATUS_LABEL[response.status]}
@@ -151,29 +181,76 @@ export default function ArenaPane({
       </header>
 
       <div className={styles.conversation} data-idle={idle ? "true" : "false"} ref={scrollRef}>
-        {/* The draft lives in the composer; a bubble means this turn was sent. */}
         {prompt && (!idle || response.text) ? (
           <div className={styles.userBubble}>
-            <span className={styles.bubbleRole}>You</span>
+            <span className={styles.bubbleRole}>Prompt sent</span>
             <p>{prompt}</p>
           </div>
         ) : null}
 
         <div className={styles.assistantBlock}>
-          <div className={styles.assistantMeta}>
-            <span className={styles.assistantName}>{assistantLabel}</span>
-            <span className={styles.assistantRoute}>
-              {poolBadge} · {routeLabel}
-            </span>
-            <span className={styles.langTag}>
-              {response.language === "md" ? "markdown" : response.language}
-            </span>
-          </div>
+          {!idle || response.text ? (
+            <div className={styles.assistantMeta}>
+              {modelSpecs?.provider ? (
+                <ProviderIcon provider={modelSpecs.provider} size={14} />
+              ) : null}
+              <span className={styles.assistantName}>{assistantLabel}</span>
+              <span className={styles.assistantRoute}>
+                {poolBadge} · {routeLabel}
+              </span>
+              <span className={styles.langTag}>
+                {response.language === "md" ? "markdown" : response.language}
+              </span>
+            </div>
+          ) : null}
 
           {response.status === "idle" && !response.text ? (
-            <div className={styles.empty}>
-              <p className={styles.emptyTitle}>{assistantLabel}</p>
-              <p>{emptyHint}</p>
+            <div className={styles.emptyCard}>
+              <div className={styles.emptyHead}>
+                <div className={styles.emptyIdentity}>
+                  {modelSpecs?.provider ? (
+                    <span className={styles.emptyIconWrap}>
+                      <ProviderIcon provider={modelSpecs.provider} size={18} />
+                    </span>
+                  ) : null}
+                  <div>
+                    <p className={styles.emptyTitle}>{assistantLabel}</p>
+                    <p className={styles.emptySub}>
+                      {modelSpecs?.id ?? routeLabel} · {poolBadge}
+                    </p>
+                  </div>
+                </div>
+                {modelSpecs ? (
+                  <span className={styles.discountChip}>
+                    -{Math.round(modelSpecs.discount)}% vs list
+                  </span>
+                ) : null}
+              </div>
+
+              {modelSpecs ? (
+                <dl className={styles.specGrid}>
+                  <div className={styles.specCell}>
+                    <dt>Context</dt>
+                    <dd>{compactK(modelSpecs.context)}</dd>
+                  </div>
+                  <div className={styles.specCell}>
+                    <dt>Max output</dt>
+                    <dd>{compactK(modelSpecs.maxOutput)}</dd>
+                  </div>
+                  <div className={styles.specCell}>
+                    <dt>Pool in / out</dt>
+                    <dd>
+                      {usd(modelSpecs.poolIn, 2)} / {usd(modelSpecs.poolOut, 2)}
+                    </dd>
+                  </div>
+                  <div className={styles.specCell}>
+                    <dt>Cache policy</dt>
+                    <dd>{modelSpecs.cache}</dd>
+                  </div>
+                </dl>
+              ) : null}
+
+              <p className={styles.emptyHint}>{emptyHint}</p>
             </div>
           ) : response.language === "md" ? (
             <div className={styles.mdBody}>
@@ -197,7 +274,11 @@ export default function ArenaPane({
 
       <footer className={styles.paneFooter}>
         {streaming ? (
-          <button type="button" className={classNames(styles.iconButton, styles.stopButton)} onClick={onStop}>
+          <button
+            type="button"
+            className={classNames(styles.iconButton, styles.stopButton)}
+            onClick={onStop}
+          >
             <PauseIcon size={13} />
             Stop
           </button>
@@ -213,7 +294,9 @@ export default function ArenaPane({
           </button>
         )}
 
-        {response.text ? <CopyButton value={response.text} label="Copy response" variant="ghost" /> : null}
+        {response.text ? (
+          <CopyButton value={response.text} label="Copy response" variant="ghost" />
+        ) : null}
 
         <span className={styles.footerSpacer} />
 

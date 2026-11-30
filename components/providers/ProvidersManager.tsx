@@ -1,23 +1,27 @@
 "use client";
 
 import { useRef, useState, type KeyboardEvent } from "react";
+import { ProviderIcon } from "@/components/brand/ProviderIcon";
 import StatusChip, { type StatusTone } from "@/components/ui/StatusChip";
-import type { ProviderSettings } from "@/lib/providers/settings";
+import type { EgressIpView } from "@/lib/data";
 import { pct } from "@/lib/format";
+import type { ProviderSettings } from "@/lib/providers/settings";
+import s from "../../app/providers/providers.module.css";
 import AccountsPanel from "./AccountsPanel";
+import EgressIpPanel from "./EgressIpPanel";
 import ModelTable from "./ModelTable";
 import ProviderSettingsPanel from "./ProviderSettingsPanel";
-import s from "../../app/providers/providers.module.css";
 
 interface ProvidersManagerProps {
   settings: ProviderSettings[];
+  egressIps: EgressIpView[];
 }
 
 const CHIP: Record<ProviderSettings["missing"], { tone: StatusTone; label: string }> = {
-  none: { tone: "success", label: "configured" },
-  baseUrl: { tone: "warn", label: "no base url" },
-  credential: { tone: "neutral", label: "no key" },
-  disabled: { tone: "neutral", label: "disabled" },
+  none: { tone: "success", label: "Active" },
+  baseUrl: { tone: "info", label: "Env fallback" },
+  credential: { tone: "neutral", label: "Add key" },
+  disabled: { tone: "neutral", label: "Disabled" },
 };
 
 function baseUrlHost(baseUrl: string): string {
@@ -29,7 +33,7 @@ function baseUrlHost(baseUrl: string): string {
   }
 }
 
-export default function ProvidersManager({ settings }: ProvidersManagerProps) {
+export default function ProvidersManager({ settings, egressIps }: ProvidersManagerProps) {
   const [activeId, setActiveId] = useState(settings[0]?.id ?? "");
   const tabListRef = useRef<HTMLDivElement>(null);
   const active = settings.find((provider) => provider.id === activeId) ?? settings[0];
@@ -58,8 +62,11 @@ export default function ProvidersManager({ settings }: ProvidersManagerProps) {
 
   if (!active) {
     return (
-      <section className={s.panel}>
-        <p className={s.empty}>No upstream providers are registered.</p>
+      <section className={s.page}>
+        <EgressIpPanel egressIps={egressIps} settings={settings} />
+        <section className={s.panel}>
+          <p className={s.empty}>No upstream providers are registered.</p>
+        </section>
       </section>
     );
   }
@@ -68,41 +75,53 @@ export default function ProvidersManager({ settings }: ProvidersManagerProps) {
     { label: "id", value: active.id },
     { label: "protocol", value: active.protocol },
     { label: "accounts", value: String(active.accounts.length) },
+    { label: "ip limit", value: `${active.maxAccountsPerIp} / IP` },
     { label: "ask", value: pct(active.askPct) },
     { label: "base url", value: baseUrlHost(active.baseUrl) },
   ];
 
   return (
     <section className={s.page}>
-      <div className={s.tabs}>
-        <div
-          className={s.tabList}
-          role="tablist"
-          aria-label="Upstream providers"
-          ref={tabListRef}
-        >
-          {settings.map((provider, index) => {
-            const selected = provider.id === active.id;
-            const chip = CHIP[provider.missing];
-            return (
-              <button
-                key={provider.id}
-                type="button"
-                role="tab"
-                id={`provider-tab-${provider.id}`}
-                className={s.tab}
-                aria-selected={selected}
-                aria-controls={selected ? `provider-panel-${provider.id}` : undefined}
-                tabIndex={selected ? 0 : -1}
-                onClick={() => setActiveId(provider.id)}
-                onKeyDown={(event) => handleKeyDown(event, index)}
-              >
-                <span>{provider.label}</span>
+      <EgressIpPanel egressIps={egressIps} settings={settings} />
+
+      <div
+        className={s.providerCardsGrid}
+        role="tablist"
+        aria-label="Upstream providers"
+        ref={tabListRef}
+      >
+        {settings.map((provider, index) => {
+          const selected = provider.id === active.id;
+          const chip = CHIP[provider.missing];
+          return (
+            <button
+              key={provider.id}
+              type="button"
+              role="tab"
+              id={`provider-tab-${provider.id}`}
+              className={`${s.providerTile} ${selected ? s.providerTileActive : ""}`}
+              aria-selected={selected}
+              aria-controls={selected ? `provider-panel-${provider.id}` : undefined}
+              tabIndex={selected ? 0 : -1}
+              onClick={() => setActiveId(provider.id)}
+              onKeyDown={(event) => handleKeyDown(event, index)}
+            >
+              <div className={s.providerTileHead}>
+                <span className={s.providerTileTitleWrap}>
+                  <ProviderIcon provider={provider.id} size={18} />
+                  <span className={s.providerTileName}>{provider.label}</span>
+                </span>
                 <StatusChip tone={chip.tone} label={chip.label} />
-              </button>
-            );
-          })}
-        </div>
+              </div>
+              <span className={s.providerTileMeta}>
+                {provider.accounts.length}{" "}
+                {provider.accounts.length === 1 ? "account" : "accounts"} ·{" "}
+                {provider.maxAccountsPerIp}/IP · {pct(provider.askPct)} ask ·{" "}
+                {provider.protocol}
+              </span>
+            </button>
+          );
+        })}
       </div>
 
       <section
@@ -112,7 +131,16 @@ export default function ProvidersManager({ settings }: ProvidersManagerProps) {
         aria-labelledby={`provider-tab-${active.id}`}
       >
         <header className={s.panelHead}>
-          <h2 className={s.panelTitle}>{active.label}</h2>
+          <div className={s.panelTitleWrap}>
+            <ProviderIcon provider={active.id} size={20} />
+            <div>
+              <h2 className={s.panelTitle}>{active.label}</h2>
+              <p className={s.panelSub}>
+                Protocol: <code className="mono">{active.protocol}</code> · Endpoint:{" "}
+                <code className="mono">{baseUrlHost(active.baseUrl)}</code>
+              </p>
+            </div>
+          </div>
           <dl className={s.statGrid}>
             {stats.map((stat) => (
               <div className={s.statCell} key={stat.label}>
@@ -123,9 +151,9 @@ export default function ProvidersManager({ settings }: ProvidersManagerProps) {
           </dl>
         </header>
 
-        <ProviderSettingsPanel settings={active} />
-        <AccountsPanel provider={active} />
-        <ModelTable provider={active} />
+        <ProviderSettingsPanel key={`settings-${active.id}`} settings={active} />
+        <AccountsPanel key={`accounts-${active.id}`} provider={active} egressIps={egressIps} />
+        <ModelTable key={`models-${active.id}`} provider={active} />
       </section>
     </section>
   );

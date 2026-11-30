@@ -1,0 +1,307 @@
+/* Interactive 4-stage zero-retention flow and volatile RAM hex buffer visualizer. */
+
+.wrapper {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.stageTrack {
+  position: relative;
+}
+
+.connectorTrack {
+  display: none;
+}
+
+@media (min-width: 900px) {
+  .connectorTrack {
+    display: block;
+    position: absolute;
+    left: 11%;
+    right: 11%;
+    top: 34px;
+    height: 3px;
+    background: var(--border-default);
+    border-radius: 999px;
+    overflow: hidden;
+    z-index: 0;
+  }
+
+  .connectorFill {
+    height: 100%;
+    border-radius: 999px;
+    background: linear-gradient(90deg, var(--accent-blue), #38bdf8, var(--accent-coral));
+    transition: width 320ms var(--ease);
+  }
+}
+
+.stagesGrid {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.stageCard {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: left;
+  gap: 8px;
+  padding: 16px;
+  border-radius: 14px;
+  border: 1.5px solid var(--border-default);
+  background: var(--bg-surface);
+  color: var(--ink-primary);
+  cursor: pointer;
+  transition:
+    transform 160ms var(--ease),
+    border-color 160ms var(--ease),
+    box-shadow 160ms var(--ease),
+    background-color 160ms var(--ease);
+}
+
+.stageCard:hover {
+  transform: translateY(-2px);
+  border-color: color-mix(in srgb, var(--accent-blue) 42%, var(--border-default));
+}
+
+.stageCard[data-active="true"] {
+  border-color: var(--accent-blue);
+  background: color-mix(in srgb, var(--accent-blue) 4%, var(--bg-surface));
+  box-shadow: 0 12px 28px -12px rgba(27, 107, 255, 0.22);
+}
+
+.stageCardHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  gap: 8px;
+}
+
+.stageNumBox {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: var(--bg-recessed);
+  color: var(--ink-secondary);
+  font-family: var(--font-code);
+  font-size: 11px;
+  font-weight: 700;
+  transition: background-color 160ms var(--ease), color 160ms var(--ease);
+}
+
+.stageCard[data-active="true"] .stageNumBox {
+  background: var(--accent-blue);
+  color: #ffffff;
+}
+
+.stageTag {
+  padding: 2px 7px;
+  border-radius: var(--radius-tag);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-recessed);
+  color: var(--ink-muted);
+  font-family: var(--font-code);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+.stageCard[data-active="true"] .stageTag {
+  border-color: color-mix(in srgb, var(--accent-blue) 32%, transparent);
+  color: var(--accent-blue);
+}
+
+.stageName {
+  margin-top: 2px;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--ink-primary);
+}
+
+.stageShort {
+  font-family: var(--font-code);
+  font-size: 11px;
+  color: var(--ink-muted);
+}
+
+.detailAndRamGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+  gap: 16px;
+}
+
+.detailBox {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 18px 20px;
+  border-radius: 14px;
+  border: 1px solid var(--border-default);
+  background: var(--bg-recessed);
+}
+
+.detailTopRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.detailEyebrow {
+  font-family: var(--font-code);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--accent-blue);
+}
+
+.detailInvariantBadge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--status-ok-border);
+  background: var(--status-ok-bg);
+  color: var(--status-ok-ink);
+  font-family: var(--font-code);
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.detailTitle {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--ink-primary);
+}
+
+.detailDesc {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.65;
+  color: var(--ink-secondary);
+}
+
+.detailInvariant {
+  padding-top: 10px;
+  border-top: 1px solid var(--border-subtle);
+  font-family: var(--font-code);
+  font-size: 11px;
+  color: var(--ink-muted);
+}
+
+/* Dark Volatile RAM Visualizer (terminal block regardless of page theme) */
+
+.ramBox {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 16px 18px;
+  border-radius: 14px;
+  border: 1px solid #1e293b;
+  background: #0d111a;
+  color: #e2e8f0;
+}
+
+.ramHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ramLabel {
+  font-family: var(--font-code);
+  font-size: 10.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #94a3b8;
+}
+
+.ramStatusPill {
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  font-family: var(--font-code);
+  font-size: 10px;
+  font-weight: 700;
+  border: 1px solid rgba(52, 211, 153, 0.35);
+  background: rgba(16, 185, 129, 0.16);
+  color: #6ee7b7;
+}
+
+.ramStatusPill[data-mode="active"] {
+  border-color: rgba(56, 189, 248, 0.4);
+  background: rgba(14, 165, 233, 0.18);
+  color: #7dd3fc;
+}
+
+.ramStatusPill[data-mode="wipe"] {
+  border-color: rgba(251, 191, 36, 0.42);
+  background: rgba(245, 158, 11, 0.18);
+  color: #fcd34d;
+}
+
+.ramHexGrid {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.ramHexCell {
+  padding: 3px 2px;
+  border-radius: 4px;
+  text-align: center;
+  font-family: var(--font-code);
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+  background: rgba(255, 255, 255, 0.04);
+  color: rgba(110, 231, 183, 0.8);
+}
+
+.ramHexCell[data-mode="active"] {
+  background: rgba(14, 165, 233, 0.22);
+  color: #7dd3fc;
+}
+
+.ramHexCell[data-mode="wipe"] {
+  background: rgba(245, 158, 11, 0.22);
+  color: #fcd34d;
+}
+
+.ramLogLine {
+  font-family: var(--font-code);
+  font-size: 10.5px;
+  color: #94a3b8;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@media (max-width: 900px) {
+  .stagesGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .detailAndRamGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 520px) {
+  .stagesGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

@@ -41,10 +41,11 @@ export default function Toggle({
   -webkit-appearance: none;
   flex: 0 0 auto;
   position: relative;
-  width: 32px;
-  height: 18px;
+  width: 34px;
+  height: 20px;
   margin: 1px 0 0;
   border: 1px solid var(--border-strong);
+  border-radius: var(--radius-pill);
   background: var(--surface-sunken);
   cursor: inherit;
   transition: background-color 160ms ease, border-color 160ms ease;
@@ -53,25 +54,27 @@ export default function Toggle({
   content: "";
   position: absolute;
   top: 50%;
-  left: 1px;
+  left: 2px;
   width: 14px;
   height: 14px;
   margin-top: -7px;
+  border-radius: var(--radius-pill);
   background: var(--fg-muted);
   transition: transform 160ms ease, background-color 160ms ease;
 }
 .cg-toggle__input:checked {
-  background: var(--accent);
-  border-color: var(--accent);
+  background: var(--accent-blue);
+  border-color: var(--accent-blue);
 }
 .cg-toggle__input:checked::after {
-  background: var(--accent-fg);
+  background: #ffffff;
   transform: translateX(14px);
 }
 .cg-toggle__input:hover:not(:disabled) { border-color: var(--fg-muted); }
 .cg-toggle__input:checked:hover:not(:disabled) {
-  background: var(--accent-hover);
-  border-color: var(--accent-hover);
+  background: var(--accent-blue);
+  border-color: var(--accent-blue);
+  filter: brightness(0.95);
 }
 .cg-toggle__input:focus-visible {
   outline: 2px solid var(--focus);

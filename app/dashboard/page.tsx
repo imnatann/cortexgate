@@ -1,10 +1,13 @@
 import * as seo from "@/lib/seo";
 import Link from "next/link";
 import ConsoleShell from "@/components/console/ConsoleShell";
+import DeniedAdminNotice from "@/components/dashboard/DeniedAdminNotice";
 import ThroughputCard from "@/components/dashboard/ThroughputCard";
 import TraceTable from "@/components/dashboard/TraceTable";
+import { SilkCanvas } from "@/components/ui/SilkCanvas";
+import { getCurrentSession } from "@/lib/auth-guard";
 import { claudeTokensUnlocked, dashboardKpi } from "@/lib/data";
-import { getConsoleData } from "@/lib/db/queries";
+import { getConsoleData, listTicketsForViewer } from "@/lib/db/queries";
 import { compactTokens, ms, pct, usd } from "@/lib/format";
 import styles from "./dashboard.module.css";
 
@@ -17,15 +20,40 @@ export const metadata = seo.pageMetadata({
   path: "/dashboard",
 });
 
-export default async function DashboardPage() {
-  const data = await getConsoleData();
+export default async function DashboardPage({
+  searchParams,
+}: {
+  searchParams?: Promise<{ denied?: string }>;
+}) {
+  const [params, session] = await Promise.all([
+    searchParams ? searchParams : Promise.resolve(undefined),
+    getCurrentSession(),
+  ]);
+  const viewer = session ? { userId: session.userId, role: session.role } : undefined;
+  const [data, tickets] = await Promise.all([
+    getConsoleData(viewer),
+    viewer ? listTicketsForViewer(viewer) : Promise.resolve([]),
+  ]);
+  const openTicketsCount = tickets.filter(
+    (ticket) => ticket.status !== "resolved" && ticket.status !== "closed",
+  ).length;
+  const shellUser = session ? { email: session.email, role: session.role } : null;
+
   const modelById = Object.fromEntries(data.models.map((model) => [model.id, model]));
   const activeCombos = data.combos.filter((combo) => combo.status === "active");
+  const claudePoolIn = modelById["anthropic/claude-3.7-sonnet"]?.poolIn ?? 0.66;
+  const unlockedTokens =
+    data.balance === dashboardKpi.availableCreditUsd
+      ? claudeTokensUnlocked
+      : Math.max(0, Math.round((data.balance / claudePoolIn) * 1_000_000));
+
   return (
     <ConsoleShell
       active="/dashboard"
       balance={data.balance}
       edgeBadge={data.edgeBadge}
+      user={shellUser}
+      openTicketsCount={openTicketsCount}
       title="Gateway overview"
       eyebrow="Console"
       breadcrumb="Console / Overview"
@@ -41,18 +69,21 @@ export default async function DashboardPage() {
       }
     >
       <div className={styles.page}>
+        {params?.denied === "admin" ? <DeniedAdminNotice /> : null}
+
         <dl className={styles.kpiStrip} aria-label="Account metrics for the last 24 hours">
-          <div className={styles.kpiCell}>
+          <div className={`silk-aurora-card ${styles.kpiCell} ${styles.kpiHero}`}>
+            <SilkCanvas />
             <dt className={styles.kpiLabel}>Available credit</dt>
-            <dd className={styles.kpiValue}>{usd(dashboardKpi.availableCreditUsd)}</dd>
+            <dd className={styles.kpiValue}>{usd(data.balance)}</dd>
             <dd className={styles.kpiDelta}>
               <span className={styles.kpiNote}>
-                About {compactTokens(claudeTokensUnlocked)} Claude tokens at the pool rate
+                About {compactTokens(unlockedTokens)} Claude tokens at the pool rate
               </span>
             </dd>
           </div>
 
-          <div className={styles.kpiCell}>
+          <div className={`cg-card ${styles.kpiCell}`}>
             <dt className={styles.kpiLabel}>24h token volume</dt>
             <dd className={styles.kpiValue}>{compactTokens(dashboardKpi.volume24h)}</dd>
             <dd className={styles.kpiDelta}>
@@ -63,9 +94,11 @@ export default async function DashboardPage() {
             </dd>
           </div>
 
-          <div className={styles.kpiCell}>
+          <div className={`cg-card ${styles.kpiCell}`}>
             <dt className={styles.kpiLabel}>Saved vs list price</dt>
-            <dd className={styles.kpiValue}>{usd(dashboardKpi.saved24hUsd)}</dd>
+            <dd className={`${styles.kpiValue} ${styles.kpiBlue}`}>
+              {usd(dashboardKpi.saved24hUsd)}
+            </dd>
             <dd className={styles.kpiDelta}>
               <span className={styles.kpiTag}>-{pct(dashboardKpi.savedPct, 0)} avg</span>
               <span className={styles.kpiNote}>
@@ -74,13 +107,15 @@ export default async function DashboardPage() {
             </dd>
           </div>
 
-          <div className={styles.kpiCell}>
+          <div className={`cg-card ${styles.kpiCell}`}>
             <dt className={styles.kpiLabel}>P99 edge overhead</dt>
-            <dd className={styles.kpiValue}>{ms(dashboardKpi.p99EdgeMs)}</dd>
+            <dd className={`${styles.kpiValue} ${styles.kpiOk}`}>
+              {ms(dashboardKpi.p99EdgeMs)}
+            </dd>
             <dd className={styles.kpiDelta}>
               <span className={styles.kpiNote}>
-                <span className="mono">{pct(dashboardKpi.cacheHitPct)}</span> sticky cache hit
-                rate
+                <span className={`mono ${styles.kpiBlue}`}>{pct(dashboardKpi.cacheHitPct)}</span>{" "}
+                sticky cache hit rate
               </span>
             </dd>
           </div>

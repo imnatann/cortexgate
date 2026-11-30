@@ -2,8 +2,9 @@ import * as seo from "@/lib/seo";
 import ConsoleShell from "@/components/console/ConsoleShell";
 import InlineNotice from "@/components/ui/InlineNotice";
 import OrderbookTable from "@/components/models/OrderbookTable";
+import { getCurrentSession } from "@/lib/auth-guard";
 import { catalogModelCount } from "@/lib/data";
-import { getConsoleData } from "@/lib/db/queries";
+import { getConsoleData, listTicketsForViewer } from "@/lib/db/queries";
 import { pct } from "@/lib/format";
 import styles from "./models.module.css";
 
@@ -21,7 +22,17 @@ function formatInt(value: number): string {
 }
 
 export default async function ModelsPage() {
-  const { models, providers, balance, edgeBadge } = await getConsoleData();
+  const session = await getCurrentSession();
+  const viewer = session ? { userId: session.userId, role: session.role } : undefined;
+  const [{ models, providers, balance, edgeBadge }, tickets] = await Promise.all([
+    getConsoleData(viewer),
+    viewer ? listTicketsForViewer(viewer) : Promise.resolve([]),
+  ]);
+  const openTicketsCount = tickets.filter(
+    (ticket) => ticket.status !== "resolved" && ticket.status !== "closed",
+  ).length;
+  const shellUser = session ? { email: session.email, role: session.role } : null;
+
   const poolNodes = providers.reduce((sum, provider) => sum + provider.poolNodes, 0);
   const healthyPct =
     poolNodes > 0
@@ -40,6 +51,8 @@ export default async function ModelsPage() {
       title="Frontier models, cleared per token"
       balance={balance}
       edgeBadge={edgeBadge}
+      user={shellUser}
+      openTicketsCount={openTicketsCount}
     >
       <div className={styles.page}>
         <header className={styles.pageHead}>

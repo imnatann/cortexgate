@@ -48,10 +48,11 @@ export default function InlineNotice({
   display: flex;
   align-items: flex-start;
   gap: 8px;
-  padding: 9px 10px;
+  padding: 10px 12px;
   border: 1px solid color-mix(in srgb, currentColor 22%, transparent);
+  border-radius: var(--radius-inner);
   font-family: var(--font-sans), system-ui, sans-serif;
-  font-size: 13px;
+  font-size: 12.5px;
   line-height: 1.5;
 }
 .cg-notice[data-tone="info"] { background: var(--info-bg); color: var(--info-fg); }

@@ -1,7 +1,11 @@
+import { open } from "@/lib/crypto";
 import type {
   ApiKeyRow,
+  AuditLogRow,
   Combo,
   ComboStep,
+  ConsoleUserRow,
+  EgressIpView,
   LedgerRow,
   Model,
   PolicyRow,
@@ -9,12 +13,17 @@ import type {
   Provider,
   PublisherNode,
   StatusRegion,
+  TicketMessageRow,
+  TicketRow,
   Trace,
 } from "@/lib/data";
 import {
   apiKeys,
+  auditLogs,
   comboSteps,
   combos,
+  consoleUsers,
+  egressIps,
   ledgerEntries,
   models,
   policyRows,
@@ -22,6 +31,8 @@ import {
   providers,
   publisherNodes,
   statusRegions,
+  ticketMessages,
+  tickets,
   traces,
 } from "./schema";
 
@@ -117,6 +128,8 @@ export function toComboRow(combo: Combo): typeof combos.$inferInsert {
     reasoning: combo.reasoning,
     priceCeilingMicros: combo.priceCeilingMicros,
     hedgeMs: combo.hedgeMs,
+    ...(combo.userId !== undefined ? { userId: combo.userId } : {}),
+    ...(combo.isSystem !== undefined ? { isSystem: combo.isSystem } : {}),
   };
 }
 
@@ -137,6 +150,8 @@ export function toCombo(row: typeof combos.$inferSelect, steps: ComboStep[]): Co
     reasoning: row.reasoning,
     priceCeilingMicros: row.priceCeilingMicros,
     hedgeMs: row.hedgeMs,
+    ...(row.userId !== null ? { userId: row.userId } : {}),
+    isSystem: row.isSystem,
   };
 }
 
@@ -188,6 +203,10 @@ export function toTraceRow(trace: Trace): typeof traces.$inferInsert {
     reasoningTokens: trace.reasoningTokens ?? 0,
     askPct: trace.askPct ?? null,
     note: trace.note ?? null,
+    ...(trace.userId !== undefined ? { userId: trace.userId } : {}),
+    ...(trace.egressIpId !== undefined ? { egressIpId: trace.egressIpId } : {}),
+    ...(trace.egressIpLabel !== undefined ? { egressIpLabel: trace.egressIpLabel } : {}),
+    ...(trace.accountLabel !== undefined ? { accountLabel: trace.accountLabel } : {}),
   };
 }
 
@@ -206,6 +225,10 @@ export function toTrace(row: typeof traces.$inferSelect): Trace {
     ...(row.reasoningTokens === 0 ? {} : { reasoningTokens: row.reasoningTokens }),
     ...(row.askPct === null ? {} : { askPct: row.askPct }),
     note: row.note ?? undefined,
+    ...(row.userId !== null ? { userId: row.userId } : {}),
+    ...(row.egressIpId !== null ? { egressIpId: row.egressIpId } : {}),
+    ...(row.egressIpLabel !== null ? { egressIpLabel: row.egressIpLabel } : {}),
+    ...(row.accountLabel !== null ? { accountLabel: row.accountLabel } : {}),
   };
 }
 
@@ -222,6 +245,7 @@ export function toLedgerRow(entry: LedgerRow): typeof ledgerEntries.$inferInsert
     tokens: entry.tokens,
     amountMicros: toMicros(entry.amount),
     balanceAfterMicros: toMicros(entry.balanceAfter),
+    ...(entry.userId !== undefined ? { userId: entry.userId } : {}),
   };
 }
 
@@ -236,6 +260,7 @@ export function toLedger(row: typeof ledgerEntries.$inferSelect): LedgerRow {
     tokens: row.tokens,
     amount: fromMicros(row.amountMicros),
     balanceAfter: fromMicros(row.balanceAfterMicros),
+    ...(row.userId !== null ? { userId: row.userId } : {}),
   };
 }
 
@@ -349,6 +374,7 @@ export function toKeyRow(key: ApiKeyRow): typeof apiKeys.$inferInsert {
     lastUsed: key.lastUsed,
     zeroRetention: key.zeroRetention,
     createdAt: key.createdAt,
+    ...(key.userId !== undefined ? { userId: key.userId } : {}),
   };
 }
 
@@ -363,5 +389,128 @@ export function toKey(row: typeof apiKeys.$inferSelect): ApiKeyRow {
     lastUsed: row.lastUsed,
     zeroRetention: row.zeroRetention,
     createdAt: row.createdAt,
+    ...(row.userId !== null ? { userId: row.userId } : {}),
+  };
+}
+
+export function toConsoleUser(row: typeof consoleUsers.$inferSelect): ConsoleUserRow {
+  return {
+    id: row.id,
+    email: row.email,
+    name: row.name,
+    role: row.role === "admin" ? "admin" : "user",
+    status: row.status === "suspended" ? "suspended" : "active",
+    createdAt: row.createdAt,
+    lastLoginAt: row.lastLoginAt,
+  };
+}
+
+export function maskProxyUrl(sealedValue: string | null): string | null {
+  if (!sealedValue) return null;
+  let plain: string;
+  try {
+    plain = open(sealedValue);
+  } catch {
+    return "enc:v1:...(sealed)";
+  }
+  if (!plain) return null;
+  try {
+    const url = new URL(plain);
+    const hasAuth = Boolean(url.username || url.password);
+    return `${url.protocol}//${hasAuth ? "***@" : ""}${url.host}`;
+  } catch {
+    if (plain.length <= 12) return "••••";
+    return `${plain.slice(0, 6)}...${plain.slice(-4)}`;
+  }
+}
+
+export function toEgressIpView(
+  row: typeof egressIps.$inferSelect,
+  assignedAccountCount = 0,
+): EgressIpView {
+  return {
+    id: row.id,
+    label: row.label,
+    ipAddress: row.ipAddress,
+    region: row.region,
+    mode: row.mode,
+    hasProxyUrl: Boolean(row.proxyUrlSealed),
+    maskedProxyUrl: maskProxyUrl(row.proxyUrlSealed),
+    maxAccountsGlobal: row.maxAccountsGlobal,
+    enabled: row.enabled,
+    healthStatus: row.healthStatus,
+    lastLatencyMs: row.lastLatencyMs,
+    lastCheckedAt: row.lastCheckedAt,
+    notes: row.notes,
+    createdAt: row.createdAt,
+    assignedAccountCount,
+  };
+}
+
+export function toTicket(
+  row: typeof tickets.$inferSelect,
+  extra?: {
+    userEmail?: string;
+    userName?: string;
+    assignedAdminEmail?: string | null;
+    messageCount?: number;
+  },
+): TicketRow {
+  return {
+    id: row.id,
+    ticketNumber: row.ticketNumber,
+    userId: row.userId,
+    ...(extra?.userEmail !== undefined ? { userEmail: extra.userEmail } : {}),
+    ...(extra?.userName !== undefined ? { userName: extra.userName } : {}),
+    subject: row.subject,
+    category: row.category,
+    priority: row.priority,
+    status: row.status,
+    assignedAdminId: row.assignedAdminId,
+    ...(extra?.assignedAdminEmail !== undefined
+      ? { assignedAdminEmail: extra.assignedAdminEmail }
+      : {}),
+    relatedTraceId: row.relatedTraceId,
+    relatedProviderId: row.relatedProviderId,
+    slaDueAt: row.slaDueAt.toISOString(),
+    firstResponseAt: row.firstResponseAt ? row.firstResponseAt.toISOString() : null,
+    resolvedAt: row.resolvedAt ? row.resolvedAt.toISOString() : null,
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+    ...(extra?.messageCount !== undefined ? { messageCount: extra.messageCount } : {}),
+  };
+}
+
+export function toTicketMessage(
+  row: typeof ticketMessages.$inferSelect,
+  extra?: {
+    authorEmail?: string;
+    authorName?: string;
+  },
+): TicketMessageRow {
+  return {
+    id: row.id,
+    ticketId: row.ticketId,
+    authorId: row.authorId,
+    authorRole: row.authorRole === "admin" ? "admin" : "user",
+    ...(extra?.authorEmail !== undefined ? { authorEmail: extra.authorEmail } : {}),
+    ...(extra?.authorName !== undefined ? { authorName: extra.authorName } : {}),
+    body: row.body,
+    isInternal: row.isInternal,
+    createdAt: row.createdAt.toISOString(),
+  };
+}
+
+export function toAuditLog(row: typeof auditLogs.$inferSelect): AuditLogRow {
+  return {
+    id: row.id,
+    actorUserId: row.actorUserId,
+    actorEmail: row.actorEmail,
+    actorRole: row.actorRole === "admin" ? "admin" : "user",
+    action: row.action,
+    targetType: row.targetType,
+    targetId: row.targetId,
+    detail: row.detail ?? {},
+    createdAt: row.createdAt.toISOString(),
   };
 }

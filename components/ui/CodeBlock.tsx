@@ -155,7 +155,8 @@ const COLORS: Record<TokenType | "plain", string> = {
 
 const SHELL: CSSProperties = {
   border: "1px solid var(--border-default)",
-  background: "var(--bg-recessed)",
+  borderRadius: "var(--radius-inner)",
+  background: "var(--surface-code)",
   overflow: "hidden",
 };
 

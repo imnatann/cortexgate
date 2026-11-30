@@ -10,7 +10,6 @@ import { CloseIcon, MenuIcon } from "@/components/ui/icons";
 interface NavItem {
   label: string;
   href: string;
-  /** Extra routes that should light up the same item, such as the legal pages. */
   also?: string[];
 }
 
@@ -18,10 +17,10 @@ const NAV: NavItem[] = [
   { label: "Playground", href: "/playground" },
   { label: "Routing", href: "/combos" },
   { label: "Models", href: "/models" },
-  { label: "Credits & Pool", href: "/#credits" },
+  { label: "Credits & Pool", href: "/wallet", also: ["/#credits"] },
   { label: "Security", href: "/status" },
-  { label: "FAQ", href: "/#faq" },
-  { label: "Legal", href: "/terms", also: ["/privacy", "/refund-policy"] },
+  { label: "Docs", href: "/docs" },
+  { label: "About", href: "/about" },
 ];
 
 function isCurrent(href: string, also: string[] | undefined, active: string | undefined): boolean {
@@ -67,7 +66,7 @@ export function SiteHeader({ active }: { active?: string }) {
 
   useEffect(() => {
     function onResize() {
-      if (window.innerWidth >= 1120 && menuOpen) closeMenu(false);
+      if (window.innerWidth >= 1081 && menuOpen) closeMenu(false);
     }
     window.addEventListener("resize", onResize);
     return () => window.removeEventListener("resize", onResize);
@@ -77,7 +76,7 @@ export function SiteHeader({ active }: { active?: string }) {
     <header className="cg-header">
       <div className="cg-header-inner">
         <Link href="/" className="cg-brand" aria-label="CortexGate home">
-          <Logo size={26} wordmark />
+          <Logo size={20} wordmark />
         </Link>
 
         <nav className="cg-nav" aria-label="Primary">
@@ -100,9 +99,13 @@ export function SiteHeader({ active }: { active?: string }) {
             <span className="mono">99.999%</span>
           </Link>
 
-          <SearchDialog label="Search" />
+          <SearchDialog label="Search" variant="icon" />
 
           <ThemeSwitcher />
+
+          <Link href="/dashboard" className="btn btn-outline cg-header-cta">
+            Console
+          </Link>
 
           <Link href="/auth" className="btn btn-solid cg-header-cta">
             Get API key
@@ -139,10 +142,13 @@ export function SiteHeader({ active }: { active?: string }) {
           </nav>
 
           <div className="cg-mobile-extra">
-            <Link href="/status" className="pill cg-mobile-status">
+            <Link href="/status" className="pill cg-mobile-status" onClick={() => closeMenu(false)}>
               <span className="status-dot" aria-hidden="true" />
               <span className="mono">99.999% uptime</span>
               <span className="muted">Status</span>
+            </Link>
+            <Link href="/dashboard" className="btn btn-outline" onClick={() => closeMenu(false)}>
+              Console
             </Link>
             <Link href="/auth" className="btn btn-solid" onClick={() => closeMenu(false)}>
               Get API key
