@@ -5,6 +5,7 @@ import ConsoleShell from "@/components/console/ConsoleShell";
 import { getCurrentSession } from "@/lib/auth-guard";
 import {
   getConsoleData,
+  listAnnouncements,
   listAuditLogs,
   listConsoleUsers,
   listEgressIps,
@@ -29,8 +30,16 @@ export default async function AdminPage() {
   if (session.role !== "admin") redirect("/dashboard?denied=admin");
 
   const viewer = { userId: session.userId, role: "admin" as const };
-  const [data, health, rawUsers, egressIps, auditLogs, tickets, providerSettings] =
-    await Promise.all([
+  const [
+    data,
+    health,
+    rawUsers,
+    egressIps,
+    auditLogs,
+    tickets,
+    providerSettings,
+    announcements,
+  ] = await Promise.all([
       getConsoleData(viewer),
       collectServerHealth(),
       listConsoleUsers(),
@@ -38,6 +47,7 @@ export default async function AdminPage() {
       listAuditLogs({ limit: 150 }),
       listTicketsForViewer(viewer),
       loadProviderSettings(),
+      listAnnouncements(),
     ]);
 
   const keyCounts = new Map<string, number>();
@@ -100,6 +110,7 @@ export default async function AdminPage() {
         egressIps={egressIps}
         auditLogs={auditLogs}
         providerSettings={providerSettings}
+        announcements={announcements}
       />
     </ConsoleShell>
   );

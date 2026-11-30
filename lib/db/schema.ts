@@ -12,6 +12,7 @@ import {
   uniqueIndex,
 } from "drizzle-orm/pg-core";
 import type {
+  AnnouncementTone,
   ApiSurface,
   CachePolicy,
   Combo,
@@ -442,4 +443,24 @@ export const backgroundJobs = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("background_jobs_status_run_idx").on(t.status, t.runAt)],
+);
+
+// Operator announcements surfaced by the site banner and /api/v1/announcements.
+export const announcements = pgTable(
+  "announcements",
+  {
+    id: text("id").primaryKey(),
+    title: text("title").notNull(),
+    body: text("body").notNull(),
+    tone: text("tone").$type<AnnouncementTone>().notNull().default("info"),
+    href: text("href"),
+    linkLabel: text("link_label"),
+    priority: integer("priority").notNull().default(0),
+    active: boolean("active").notNull().default(true),
+    startsAt: timestamp("starts_at", { withTimezone: true }),
+    endsAt: timestamp("ends_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("announcements_active_priority_idx").on(t.active, t.priority)],
 );

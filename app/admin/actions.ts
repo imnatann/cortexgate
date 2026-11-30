@@ -7,7 +7,8 @@ import { upstreamBreakers } from "@/lib/circuit-breaker";
 import type { ConsoleUserStatus, UserRole } from "@/lib/data";
 import { getDb, invalidateConsoleCache } from "@/lib/db/queries";
 import { getRuntimeEnv, getStagingMaxAdminAdjustUsd, isStaging } from "@/lib/env";
-import { auditLogs, backgroundJobs, consoleUsers, ledgerEntries } from "@/lib/db/schema";
+import { announcements, auditLogs, backgroundJobs, consoleUsers, ledgerEntries } from "@/lib/db/schema";
+import { validateAnnouncement } from "@/lib/announcements";
 import { drainGatewayJobs } from "@/lib/providers/workers";
 
 const MICROS = 1_000_000;
@@ -428,4 +429,194 @@ export async function drainOutboxNow(): Promise<{
   invalidateConsoleCache();
   safeRevalidate("/admin");
   return { ok: true, summary };
+}
+
+/** The column types are timestamps; the validator hands back ISO strings. */
+function announcementRow(value: {
+  title: string;
+  body: string;
+  tone: "info" | "success" | "warn" | "danger";
+  href: string | null;
+  linkLabel: string | null;
+  priority: number;
+  active: boolean;
+  startsAt: string | null;
+  endsAt: string | null;
+}) {
+  return {
+    title: value.title,
+    body: value.body,
+    tone: value.tone,
+    href: value.href,
+    linkLabel: value.linkLabel,
+    priority: value.priority,
+    active: value.active,
+    startsAt: value.startsAt ? new Date(value.startsAt) : null,
+    endsAt: value.endsAt ? new Date(value.endsAt) : null,
+  };
+}
+
+/** Announcements are the only admin content that reaches anonymous visitors, so they are audited. */
+function announcementAuditDetail(value: {
+  title: string;
+  tone: string;
+  active: boolean;
+  startsAt: string | null;
+  endsAt: string | null;
+}): Record<string, unknown> {
+  return {
+    title: value.title,
+    tone: value.tone,
+    active: value.active,
+    startsAt: value.startsAt,
+    endsAt: value.endsAt,
+  };
+}
+
+function announcementForm(formData: FormData) {
+  return {
+    title: field(formData, "title"),
+    body: field(formData, "body"),
+    tone: field(formData, "tone"),
+    href: field(formData, "href"),
+    linkLabel: field(formData, "linkLabel"),
+    priority: field(formData, "priority") || "0",
+    active: formData.get("active") === "on" || formData.get("active") === "true",
+    startsAt: field(formData, "startsAt"),
+    endsAt: field(formData, "endsAt"),
+  };
+}
+
+/** Creates a new announcement, or replaces the one identified by `id` when present. */
+export async function saveAnnouncement(
+  formData: FormData,
+): Promise<{ ok: boolean; error?: string; announcementId?: string }> {
+  const session = await requireAdmin();
+
+  const id = field(formData, "id");
+  const parsed = validateAnnouncement(announcementForm(formData));
+  if (!parsed.ok) {
+    return { ok: false, error: parsed.errors[0] ?? "Invalid announcement." };
+  }
+  const value = parsed.value;
+
+  try {
+    if (id) {
+      const [existing] = await db()
+        .select({ id: announcements.id, title: announcements.title, active: announcements.active })
+        .from(announcements)
+        .where(eq(announcements.id, id))
+        .limit(1);
+      if (!existing) return { ok: false, error: "Announcement not found." };
+
+      await db().transaction(async (tx) => {
+        await tx
+          .update(announcements)
+          .set({ ...announcementRow(value), updatedAt: new Date() })
+          .where(eq(announcements.id, id));
+        await tx.insert(auditLogs).values({
+          id: `aud_${hex(12)}`,
+          actorUserId: session.userId,
+          actorEmail: session.email,
+          actorRole: session.role,
+          action: "announcement.update",
+          targetType: "announcement",
+          targetId: id,
+          detail: {
+            previous: { title: existing.title, active: existing.active },
+            ...announcementAuditDetail(value),
+          },
+        });
+      });
+      safeRevalidate("/admin");
+      return { ok: true, announcementId: id };
+    }
+
+    const newId = `ann_${hex(12)}`;
+    await db().transaction(async (tx) => {
+      await tx.insert(announcements).values({ id: newId, ...announcementRow(value) });
+      await tx.insert(auditLogs).values({
+        id: `aud_${hex(12)}`,
+        actorUserId: session.userId,
+        actorEmail: session.email,
+        actorRole: session.role,
+        action: "announcement.create",
+        targetType: "announcement",
+        targetId: newId,
+        detail: announcementAuditDetail(value),
+      });
+    });
+    safeRevalidate("/admin");
+    return { ok: true, announcementId: newId };
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? error.message : "Could not save the announcement." };
+  }
+}
+
+export async function setAnnouncementActive(
+  formData: FormData,
+): Promise<{ ok: boolean; error?: string }> {
+  const session = await requireAdmin();
+  const id = field(formData, "id");
+  const active = field(formData, "active") === "true";
+  if (!id) return { ok: false, error: "Announcement ID is required." };
+
+  const [existing] = await db()
+    .select({ id: announcements.id, title: announcements.title, active: announcements.active })
+    .from(announcements)
+    .where(eq(announcements.id, id))
+    .limit(1);
+  if (!existing) return { ok: false, error: "Announcement not found." };
+
+  await db().transaction(async (tx) => {
+    await tx
+      .update(announcements)
+      .set({ active, updatedAt: new Date() })
+      .where(eq(announcements.id, id));
+    await tx.insert(auditLogs).values({
+      id: `aud_${hex(12)}`,
+      actorUserId: session.userId,
+      actorEmail: session.email,
+      actorRole: session.role,
+      action: active ? "announcement.publish" : "announcement.unpublish",
+      targetType: "announcement",
+      targetId: id,
+      detail: { title: existing.title, previousActive: existing.active, active },
+    });
+  });
+
+  safeRevalidate("/admin");
+  return { ok: true };
+}
+
+export async function deleteAnnouncement(
+  formData: FormData,
+): Promise<{ ok: boolean; error?: string }> {
+  const session = await requireAdmin();
+  const id = field(formData, "id");
+  if (!id) return { ok: false, error: "Announcement ID is required." };
+
+  const [existing] = await db()
+    .select({ id: announcements.id, title: announcements.title })
+    .from(announcements)
+    .where(eq(announcements.id, id))
+    .limit(1);
+  if (!existing) return { ok: false, error: "Announcement not found." };
+
+  await db().transaction(async (tx) => {
+    await tx.delete(announcements).where(eq(announcements.id, id));
+    await tx.insert(auditLogs).values({
+      id: `aud_${hex(12)}`,
+      actorUserId: session.userId,
+      actorEmail: session.email,
+      actorRole: session.role,
+      action: "announcement.delete",
+      targetType: "announcement",
+      targetId: id,
+      detail: { title: existing.title },
+    });
+  });
+
+  safeRevalidate("/admin");
+  return { ok: true };
 }

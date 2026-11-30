@@ -7,12 +7,12 @@ Urutan otoritas dokumen: `THEME_SPEC.md` > `CONSOLE_SPEC.md` > `AGENT_CONTRACT.m
 ## 1. Perintah Utama (Node 20+)
 - `npm run dev` / `npm run build` / `npm start` — Dev server (`:3000`), build produksi, dan server produksi.
 - `npm run typecheck` — `tsc --noEmit` (gate statis cepat; repo ini tidak memakai ESLint/Biome).
-- `npm test` — 62 unit tests tanpa DB (`tests/*.test.mts`). `npm run test:db` & `npm run test:e2e` butuh `DATABASE_URL` (cluster lokal: `npm run db:up` / `npm run db:down`).
+- `npm test` — 65 unit tests tanpa DB (`tests/*.test.mts`). `npm run test:db` & `npm run test:e2e` butuh `DATABASE_URL` (cluster lokal: `npm run db:up` / `npm run db:down`).
 - `npm run db:generate` / `db:migrate` / `db:seed` / `db:dump` / `db:restore` / `db:reseal` — skema Drizzle (`drizzle/`) & backup (`backups/`).
 - `npm run staging:check` / `staging:setup` / `staging:reset` / `staging:dev` / `staging:build` / `staging:start` — isolasi environment `CORTEXGATE_ENV=staging`.
 
 ## 2. Peta Direktori Inti
-- `app/` — 19 halaman di `app/sitemap.ts` + `/admin`, `/_not-found`, metadata routes, dan 6 API route (`/api/health`, `/api/metrics`, `/api/admin/metrics`, `/api/v1/{chat/completions,models,traces}`).
+- `app/` — 19 halaman di `app/sitemap.ts` + `/admin`, `/_not-found`, metadata routes, dan 7 API route (`/api/health`, `/api/metrics`, `/api/admin/metrics`, `/api/v1/{chat/completions,models,traces,announcements}`).
 - `components/` — Komponen per fitur dan primitif `components/ui/` (jangan ubah fondasi `console/`, `site/`, `hero/`, `ui/` tanpa alasan jelas).
 - `lib/` — Auth/RBAC (`auth.ts`, `auth-guard.ts`, `crypto.ts`), environment (`env.ts`), fixtures (`data.ts`), Drizzle (`db/`), upstream gateway (`providers/`), serta `cache.ts`, `rate-limit.ts`, `circuit-breaker.ts`, `idempotency.ts`, `observability.ts`, `queue.ts`, `server-health.ts`.
 - `drizzle/` — Migrasi SQL `0000_*` … `0011_*` dari `lib/db/schema.ts` (konfigurasi di `drizzle.config.ts`).

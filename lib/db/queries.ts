@@ -4,6 +4,7 @@ import { Pool } from "pg";
 import { cache } from "react";
 import { revalidateTag, unstable_cache } from "next/cache";
 import { invalidateGatewayCaches } from "@/lib/cache";
+import { isAnnouncementLive } from "@/lib/announcements";
 import { assertDatabaseMatchesEnv, getRuntimeEnv } from "@/lib/env";
 import { recordLatency } from "@/lib/observability";
 
@@ -19,6 +20,7 @@ export function invalidateConsoleCache(scope?: "keys" | "catalog" | "providers")
   }
 }
 import {
+  ANNOUNCEMENTS,
   COMBOS,
   KEY_ROWS,
   LEDGER,
@@ -29,6 +31,7 @@ import {
   PROVIDERS,
   STATUS_REGIONS,
   TRACES,
+  type Announcement,
   type ApiKeyRow,
   type AuditLogRow,
   type Combo,
@@ -50,6 +53,7 @@ import {
   type UserRole,
 } from "@/lib/data";
 import {
+  toAnnouncement,
   toAuditLog,
   toCombo,
   toComboStep,
@@ -628,4 +632,41 @@ export async function listConsoleUsers(): Promise<ConsoleUserRow[]> {
     .from(schema.consoleUsers)
     .orderBy(asc(schema.consoleUsers.createdAt), asc(schema.consoleUsers.email));
   return rows.map(toConsoleUser);
+}
+
+/** Every announcement, newest first — the admin surface renders the full list including drafts. */
+export async function listAnnouncements(): Promise<Announcement[]> {
+  const db = getReadDb() ?? getDb();
+  if (!db) return ANNOUNCEMENTS;
+  const rows = await db
+    .select()
+    .from(schema.announcements)
+    .orderBy(desc(schema.announcements.priority), desc(schema.announcements.createdAt))
+    .limit(100);
+  return rows.map(toAnnouncement);
+}
+
+/**
+ * Announcements a visitor may see right now: active, inside their window, highest priority first.
+ * The time comparison runs in Postgres so two replicas cannot disagree about "now".
+ */
+export async function listLiveAnnouncements(): Promise<Announcement[]> {
+  const db = getReadDb() ?? getDb();
+  if (!db) {
+    const now = Date.now();
+    return ANNOUNCEMENTS.filter((item) => isAnnouncementLive(item, new Date(now))).sort((a, b) =>
+      a.priority !== b.priority ? b.priority - a.priority : Date.parse(b.createdAt) - Date.parse(a.createdAt),
+    );
+  }
+  const rows = await db
+    .select()
+    .from(schema.announcements)
+    .where(
+      sql`${schema.announcements.active}
+        and (${schema.announcements.startsAt} is null or ${schema.announcements.startsAt} <= now())
+        and (${schema.announcements.endsAt} is null or ${schema.announcements.endsAt} > now())`,
+    )
+    .orderBy(desc(schema.announcements.priority), desc(schema.announcements.createdAt))
+    .limit(20);
+  return rows.map(toAnnouncement);
 }

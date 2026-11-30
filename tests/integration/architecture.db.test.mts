@@ -2,10 +2,11 @@ import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { createServer, type Server } from "node:http";
-import { eq } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import { displayPrefix, hashKey, releaseQuotaReservation, reserveQuota } from "../../lib/db/keys.ts";
-import { getDb, queryTracesCursor } from "../../lib/db/queries.ts";
+import { getDb, listAnnouncements, listLiveAnnouncements, queryTracesCursor } from "../../lib/db/queries.ts";
 import {
+  announcements,
   apiKeys,
   backgroundJobs,
   gatewayAccounts,
@@ -317,5 +318,60 @@ test("ledger_entries unique idempotency index prevents duplicate credits", { ski
   } finally {
     await db.delete(ledgerEntries).where(eq(ledgerEntries.id, ledId1));
     await db.delete(ledgerEntries).where(eq(ledgerEntries.id, ledId2));
+  }
+});
+
+test("listLiveAnnouncements serves only the active window, highest priority first", { skip }, async () => {
+  const db = getDb();
+  assert.ok(db);
+  const stamp = randomUUID().slice(0, 8);
+  const ids = {
+    live: `ann_live_${stamp}`,
+    draft: `ann_draft_${stamp}`,
+    future: `ann_future_${stamp}`,
+    past: `ann_past_${stamp}`,
+  };
+  const now = Date.now();
+
+  try {
+    await db.insert(announcements).values([
+      { id: ids.live, title: "Live", body: "b", tone: "info", priority: 3, active: true },
+      { id: ids.draft, title: "Draft", body: "b", tone: "info", priority: 9, active: false },
+      {
+        id: ids.future,
+        title: "Future",
+        body: "b",
+        tone: "info",
+        priority: 8,
+        active: true,
+        startsAt: new Date(now + 3_600_000),
+      },
+      {
+        id: ids.past,
+        title: "Past",
+        body: "b",
+        tone: "info",
+        priority: 7,
+        active: true,
+        endsAt: new Date(now - 60_000),
+      },
+    ]);
+
+    const live = await listLiveAnnouncements();
+    const liveIds = live.map((item) => item.id);
+    assert.ok(liveIds.includes(ids.live));
+    for (const hidden of [ids.draft, ids.future, ids.past]) {
+      assert.ok(!liveIds.includes(hidden), `${hidden} must not be served`);
+    }
+    // Highest priority first, and the ordering holds across the whole result.
+    const priorities = live.map((item) => item.priority);
+    assert.deepEqual(priorities, [...priorities].sort((a, b) => b - a));
+
+    // The admin list keeps drafts, so an operator can still see and edit them.
+    const all = await listAnnouncements();
+    const allIds = all.map((item) => item.id);
+    for (const id of Object.values(ids)) assert.ok(allIds.includes(id), `${id} must be listed`);
+  } finally {
+    await db.delete(announcements).where(inArray(announcements.id, Object.values(ids)));
   }
 });

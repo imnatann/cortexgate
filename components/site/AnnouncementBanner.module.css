@@ -1,0 +1,106 @@
+.bar {
+  border-bottom: 1px solid var(--status-info-border);
+  background: var(--status-info-bg);
+  color: var(--status-info-ink);
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  line-height: 1.45;
+  /* Tone rides on the surface tint and border only: the info ink measures 4.2:1 on its own tint,
+     below AA for 12.5px text, so the copy stays on the neutral ink tokens. */
+  color: var(--fg);
+}
+
+.info {
+  border-bottom-color: var(--status-info-border);
+  background: var(--status-info-bg);
+}
+
+.success {
+  border-bottom-color: var(--status-ok-border);
+  background: var(--status-ok-bg);
+}
+
+.warn {
+  border-bottom-color: var(--status-warn-border);
+  background: var(--status-warn-bg);
+}
+
+.danger {
+  border-bottom-color: var(--status-err-border);
+  background: var(--status-err-bg);
+}
+
+.inner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 16px;
+  max-width: var(--container, 1280px);
+  margin-inline: auto;
+  padding: 8px var(--gutter, 24px);
+}
+
+.text {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  min-width: 0;
+  margin: 0;
+}
+
+.title {
+  font-weight: 600;
+}
+
+/* Body stays neutral, like InlineNotice: the tone only tints the surface, border and title. */
+.body {
+  color: var(--fg-secondary);
+}
+
+.link {
+  color: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  white-space: nowrap;
+}
+
+.link:hover {
+  text-decoration-thickness: 2px;
+}
+
+.dismiss {
+  flex-shrink: 0;
+  padding: 2px 8px;
+  border: 1px solid currentColor;
+  border-radius: var(--radius-tag);
+  background: transparent;
+  color: inherit;
+  font-family: var(--font-code);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.dismiss:hover {
+  background: var(--bg-surface);
+}
+
+.dismiss:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+@media (max-width: 640px) {
+  .inner {
+    padding: 8px 16px;
+  }
+
+  .dismiss {
+    margin-left: auto;
+  }
+}

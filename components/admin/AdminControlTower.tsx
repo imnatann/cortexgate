@@ -11,6 +11,7 @@ import {
   setUserStatus,
   updateUserRole,
 } from "@/app/admin/actions";
+import AnnouncementManager from "@/components/admin/AnnouncementManager";
 import { ProviderIcon } from "@/components/brand/ProviderIcon";
 import CopyButton from "@/components/ui/CopyButton";
 import InlineNotice from "@/components/ui/InlineNotice";
@@ -23,6 +24,7 @@ import Tabs, { type TabItem } from "@/components/ui/Tabs";
 import Toggle from "@/components/ui/Toggle";
 import { RefreshIcon, SearchIcon } from "@/components/ui/icons";
 import type {
+  Announcement,
   AuditLogRow,
   ConsoleUserRow,
   EgressIpHealth,
@@ -51,14 +53,16 @@ interface AdminControlTowerProps {
   egressIps: EgressIpView[];
   auditLogs: AuditLogRow[];
   providerSettings: ProviderSettings[];
+  announcements: Announcement[];
 }
 
-type AdminTab = "health" | "users" | "fleet" | "audit";
+type AdminTab = "health" | "users" | "fleet" | "announcements" | "audit";
 
 const TABS: TabItem[] = [
   { id: "health", label: "Server & Gateway Health" },
   { id: "users", label: "Users & Wallets" },
   { id: "fleet", label: "Global Traces & Static IP Fleet" },
+  { id: "announcements", label: "Announcements" },
   { id: "audit", label: "Audit Log" },
 ];
 
@@ -142,6 +146,7 @@ export default function AdminControlTower({
   egressIps,
   auditLogs,
   providerSettings,
+  announcements,
 }: AdminControlTowerProps) {
   const router = useRouter();
   const [activeTab, setActiveTab] = useState<AdminTab>("health");
@@ -1477,6 +1482,12 @@ export default function AdminControlTower({
               </div>
             ) : null}
           </section>
+        </div>
+      ) : null}
+
+      {activeTab === "announcements" ? (
+        <div role="tabpanel" id="panel-announcements" aria-labelledby="tab-announcements" className={s.panel}>
+          <AnnouncementManager announcements={announcements} />
         </div>
       ) : null}
 

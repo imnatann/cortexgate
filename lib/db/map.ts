@@ -1,5 +1,6 @@
 import { open } from "@/lib/crypto";
 import type {
+  Announcement,
   ApiKeyRow,
   AuditLogRow,
   Combo,
@@ -18,6 +19,7 @@ import type {
   Trace,
 } from "@/lib/data";
 import {
+  announcements,
   apiKeys,
   auditLogs,
   comboSteps,
@@ -512,5 +514,22 @@ export function toAuditLog(row: typeof auditLogs.$inferSelect): AuditLogRow {
     targetId: row.targetId,
     detail: row.detail ?? {},
     createdAt: row.createdAt.toISOString(),
+  };
+}
+
+export function toAnnouncement(row: typeof announcements.$inferSelect): Announcement {
+  return {
+    id: row.id,
+    title: row.title,
+    body: row.body,
+    tone: row.tone,
+    href: row.href,
+    linkLabel: row.linkLabel,
+    priority: row.priority,
+    active: row.active,
+    startsAt: row.startsAt ? row.startsAt.toISOString() : null,
+    endsAt: row.endsAt ? row.endsAt.toISOString() : null,
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
   };
 }

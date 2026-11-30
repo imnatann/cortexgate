@@ -556,13 +556,17 @@ const SHELL_CSS = `
   --cg-header-h: var(--header-h, 56px);
   --cg-container: var(--container, 1280px);
   --cg-gutter: var(--gutter, 24px);
-  min-height: 100vh;
+  /* Height of the site announcement bar above the shell; set by AnnouncementBanner. */
+  --cg-banner-h: var(--cg-announcement-h, 0px);
+  min-height: calc(100vh - var(--cg-banner-h));
   background: var(--bg-canvas);
   color: var(--ink-primary);
 }
 .cg-shell__sidebar {
   position: fixed;
-  inset: 0 auto 0 0;
+  top: var(--cg-banner-h, 0px);
+  bottom: 0;
+  left: 0;
   z-index: 40;
   width: var(--cg-sidebar-w);
   display: flex;
@@ -827,7 +831,7 @@ const SHELL_CSS = `
 .cg-shell__body {
   margin-left: var(--cg-sidebar-w);
   min-width: 0;
-  min-height: 100vh;
+  min-height: calc(100vh - var(--cg-banner-h));
   display: flex;
   flex-direction: column;
 }

@@ -35,14 +35,15 @@ The site runs with zero setup. With no `DATABASE_URL`, every route renders from 
 `/publisher`, `/status` and `/wallet`. The other thirteen render without a table: the API route, five
 metadata routes, `/_not-found` and six static pages.
 
-What it stores: fifteen tables. `providers` (twelve pools) and `models` (twenty catalog entries) are
+What it stores: sixteen tables. `providers` (twelve pools) and `models` (twenty catalog entries) are
 the model orderbook. `combos` and `combo_steps` are the fallback chains, one step row per position.
 `traces` holds request traces, `ledger_entries` the wallet ledger, `publisher_nodes` the capacity
 nodes, `pops` the edge points of presence, `status_regions` the per-region uptime rows,
 `policy_rows` the routing policies and `api_keys` the key list. The last three are gateway
 configuration: `gateway_providers` (one row per upstream adapter), `gateway_provider_accounts`
 (credentials, many per provider), `gateway_provider_models` (per-model serving state and ask) and
-`console_users` (the console operators).
+`console_users` (the console operators), and `announcements` (the operator announcement feed, read by
+the site banner and `/api/v1/announcements` and edited in the Control Tower).
 Everything else — scalar aggregates (`balanceUsd`, `publisherKpi`, `statusHeadline`, `dashboardKpi`,
 `keysSpendTotal` and friends) and the chart series — stays a typed fixture in `lib/data.ts`, because
 none of them is a row in any table. `traceWaterfall` is the one exception worth naming: it describes
@@ -275,8 +276,8 @@ library, no icon package and no chart library: charts and icons are hand-built c
 
 ## Routes
 
-The build renders 25 routes: 18 sitemap pages (6 prerendered, 12 dynamic), 5 metadata routes, one
-API route, and `/_not-found`.
+The build renders 33 routes: the 18 sitemap pages plus `/admin` and `/_not-found`, 6 metadata
+routes, and 7 API routes.
 
 | Route | Shell | What it is |
 |---|---|---|
@@ -291,6 +292,7 @@ API route, and `/_not-found`.
 | `/wallet` | console | Credits wallet: amount and rail selection, token yield, deposit simulation, ledger. Reads the ledger server-side |
 | `/publisher` | console | Publisher console: earnings, payout settings, capacity nodes. Reads publisher nodes server-side |
 | `/api/v1/chat/completions` | API | The write path: resolves a combo or model, bills at the resolved price, records a `traces` row and charges the key's spend in one transaction. Streams SSE when `stream: true`; keys are verified by SHA-256 hash |
+| `/api/v1/announcements` | API | Public announcement feed for the site banner: only rows that are active and inside their `starts_at`/`ends_at` window, highest priority first, with an ETag and `must-revalidate` so publishing shows at once |
 | `/docs` | site header/footer | Documentation: quickstart, three API surfaces, coding agent setup, live code panel |
 | `/status` | site header/footer | Edge topology, 90-day uptime, pool health, zero-retention attestation. Reads providers, pops and regions server-side |
 | `/auth` | standalone | Split sign in / sign up against `console_users`, scrypt password hashes, an HMAC session cookie and a `next` redirect. The OAuth buttons say they are unwired |

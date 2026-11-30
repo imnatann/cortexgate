@@ -14,6 +14,7 @@ import {
 } from "../lib/observability.ts";
 import { MemoryTokenBucket } from "../lib/rate-limit.ts";
 import { pgError } from "../lib/db/errors.ts";
+import { isAnnouncementLive, isSafeAnnouncementHref, selectLiveAnnouncements, validateAnnouncement } from "../lib/announcements.ts";
 
 test("TtlCache coalesces concurrent misses, respects TTL, and evicts LRU entries", async () => {
   const cache = new TtlCache<string>(500, 2);
@@ -164,4 +165,108 @@ test("pgError unwraps drizzle query errors so duplicate-key handling still match
   const cyclic: { code?: string; cause?: unknown } = {};
   cyclic.cause = cyclic;
   assert.deepEqual(pgError(cyclic), {});
+});
+
+const ANNOUNCEMENT_BASE = {
+  body: "Body",
+  href: null,
+  linkLabel: null,
+  priority: 0,
+  active: true,
+  startsAt: null,
+  endsAt: null,
+  createdAt: "2026-11-01T00:00:00.000Z",
+  updatedAt: "2026-11-01T00:00:00.000Z",
+  tone: "info" as const,
+};
+
+test("announcement windows decide who is live, independent of list order", () => {
+  const now = new Date("2026-11-30T12:00:00.000Z");
+  const live = { ...ANNOUNCEMENT_BASE, id: "a", priority: 1 };
+  const draft = { ...ANNOUNCEMENT_BASE, id: "b", active: false, priority: 99 };
+  const scheduled = { ...ANNOUNCEMENT_BASE, id: "c", startsAt: "2026-12-01T00:00:00.000Z" };
+  const expired = { ...ANNOUNCEMENT_BASE, id: "d", endsAt: "2026-11-30T12:00:00.000Z" };
+  const running = { ...ANNOUNCEMENT_BASE, id: "e", startsAt: "2026-11-29T00:00:00.000Z", endsAt: "2026-12-02T00:00:00.000Z" };
+
+  assert.equal(isAnnouncementLive(live, now), true);
+  assert.equal(isAnnouncementLive(draft, now), false);
+  assert.equal(isAnnouncementLive(scheduled, now), false);
+  // The window is half-open: endsAt is exclusive, so an announcement is gone exactly at its end.
+  assert.equal(isAnnouncementLive(expired, now), false);
+  assert.equal(isAnnouncementLive(running, now), true);
+
+  const ordered = selectLiveAnnouncements(
+    [draft, scheduled, live, expired, { ...running, priority: 5 }],
+    now,
+  );
+  assert.deepEqual(ordered.map((item) => item.id), ["e", "a"]);
+});
+
+test("announcement links stay same-origin and validation rejects every bad field", () => {
+  for (const href of ["/docs", "/status?pop=SGP-01#uptime", "/wallet"]) {
+    assert.equal(isSafeAnnouncementHref(href), true, href);
+  }
+  for (const href of ["//evil.example", "https://evil.example", "javascript:alert(1)", "docs", ""]) {
+    assert.equal(isSafeAnnouncementHref(href), false, href);
+  }
+
+  const valid = validateAnnouncement({
+    title: "Maintenance",
+    body: "SGP-01 fails over to AMS-01 for ten minutes.",
+    tone: "warn",
+    href: "/status",
+    linkLabel: "Check status",
+    priority: "5",
+    active: true,
+    startsAt: "2026-12-01T09:00",
+    endsAt: "2026-12-01T10:00",
+  });
+  assert.equal(valid.ok, true);
+  if (valid.ok) {
+    assert.equal(valid.value.priority, 5);
+    assert.equal(valid.value.startsAt, new Date("2026-12-01T09:00").toISOString());
+  }
+
+  const invalid = validateAnnouncement({
+    title: "   ",
+    body: "",
+    tone: "shouty",
+    href: "https://evil.example",
+    linkLabel: "Click",
+    priority: "999",
+    active: true,
+    startsAt: "nonsense",
+    endsAt: "2026-12-01T10:00",
+  });
+  assert.equal(invalid.ok, false);
+  if (!invalid.ok) {
+    assert.ok(invalid.errors.length >= 6, invalid.errors.join(" | "));
+  }
+
+  // A label without a link, and an end before the start, are both refused.
+  const labelWithoutLink = validateAnnouncement({
+    title: "T",
+    body: "B",
+    tone: "info",
+    href: "",
+    linkLabel: "Read more",
+    priority: "0",
+    active: true,
+    startsAt: "",
+    endsAt: "",
+  });
+  assert.equal(labelWithoutLink.ok, false);
+
+  const reversed = validateAnnouncement({
+    title: "T",
+    body: "B",
+    tone: "info",
+    href: "",
+    linkLabel: "",
+    priority: "0",
+    active: true,
+    startsAt: "2026-12-01T10:00",
+    endsAt: "2026-12-01T09:00",
+  });
+  assert.equal(reversed.ok, false);
 });

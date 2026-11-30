@@ -276,6 +276,58 @@ export interface AuditLogRow {
   createdAt: string;
 }
 
+/** Tone an announcement banner paints with; maps to the status tokens only. */
+export type AnnouncementTone = "info" | "success" | "warn" | "danger";
+
+export interface Announcement {
+  id: string;
+  title: string;
+  body: string;
+  tone: AnnouncementTone;
+  /** Same-origin path only; the server rejects anything else. */
+  href: string | null;
+  linkLabel: string | null;
+  /** Higher wins; ties fall back to the newest `createdAt`. */
+  priority: number;
+  active: boolean;
+  startsAt: string | null;
+  endsAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** Shown when there is no database, so the banner and the API have a shape to render. */
+export const ANNOUNCEMENTS: Announcement[] = [
+  {
+    id: "ann_fixture_release",
+    title: "Pooled routing now covers five upstreams",
+    body: "Combo failover, price ceilings and per-key caps apply to every provider in the orderbook.",
+    tone: "info",
+    href: "/models",
+    linkLabel: "See the orderbook",
+    priority: 10,
+    active: true,
+    startsAt: "2026-11-20T00:00:00.000Z",
+    endsAt: null,
+    createdAt: "2026-11-20T09:00:00.000Z",
+    updatedAt: "2026-11-20T09:00:00.000Z",
+  },
+  {
+    id: "ann_fixture_payouts",
+    title: "Publisher payouts settle hourly",
+    body: "Capacity earnings now clear every hour instead of daily; the ledger shows each settlement row.",
+    tone: "success",
+    href: "/publisher",
+    linkLabel: "Publisher console",
+    priority: 5,
+    active: true,
+    startsAt: null,
+    endsAt: null,
+    createdAt: "2026-11-24T12:00:00.000Z",
+    updatedAt: "2026-11-24T12:00:00.000Z",
+  },
+];
+
 export interface DocsNavItem {
   label: string;
   href: string;

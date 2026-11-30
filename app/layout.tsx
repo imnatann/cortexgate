@@ -6,6 +6,7 @@ import { THEME_COOKIE } from "@/lib/cookies";
 import { ToastProvider } from "@/components/ui/ToastProvider";
 import CookieConsent from "@/components/site/CookieConsent";
 import BackToTop from "@/components/site/BackToTop";
+import AnnouncementBanner from "@/components/site/AnnouncementBanner";
 import { EnvironmentProvider } from "@/components/ui/EnvironmentContext";
 import { getPublicEnvSummary, isStaging } from "@/lib/env";
 import { SITE_NAME, SITE_URL, absoluteUrl } from "@/lib/seo";
@@ -137,6 +138,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         </a>
         <EnvironmentProvider value={envSummary}>
           <ToastProvider>
+            <AnnouncementBanner />
             {children}
             <CookieConsent />
             <BackToTop />
